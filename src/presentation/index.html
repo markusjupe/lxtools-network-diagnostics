@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TMOS Network Diagnostics</title>
+<style>
+  /* Palette aligned with the BIG-IP Configuration utility (same as TMOS sys db Explorer) */
+  :root{
+    --top:#748495; --top2:#788899;
+    --crumb:#525d69; --yellow:#ffcc00;
+    --bar:#deddd9; --subtab:#666666;
+    --page:#eae9e5; --white:#ffffff;
+    --th1:#dddcd9; --th2:#c4c2be; --line:#c5c4c2; --border:#999999;
+    --text:#333333; --muted:#666666; --link:#3366cc;
+    --btn:#e2e2df; --btnline:#a3a3a1; --ok:#2d7d2a; --okbg:#e6f4e4;
+    --warn:#9a6400; --warnbg:#fff4cc; --bad:#c0392b; --badbg:#fde8e6;
+    --sel:#fff8d6; --hover:#f4f3f0; --accent:#3366cc;
+    --mono: Consolas, "Courier New", ui-monospace, monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--page);color:var(--text);
+    font:13px/1.45 Verdana, Tahoma, "Segoe UI", Arial, sans-serif}
+  a{color:var(--link);text-decoration:none} a:hover{text-decoration:underline}
+
+  .topbar{background:linear-gradient(var(--top2),var(--top));color:#fff;padding:8px 14px;
+    display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+  .topbar h1{font-size:15px;margin:0;font-weight:bold}
+  .topbar h1 small{font-weight:normal;opacity:.85;margin-left:6px;font-size:11px}
+  .crumb{background:var(--crumb);color:#fff;padding:6px 14px;font-weight:bold;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .crumb .t{color:var(--yellow)}
+  .crumb .mode{margin-left:auto;font-size:11px;padding:1px 8px;border-radius:3px;background:#3d464f;color:#7ee07a;font-weight:normal}
+  .crumb .mode.bad{color:#ff9d93}
+  .subbar{background:var(--bar);border-bottom:1px solid var(--border);padding:0 14px;display:flex;gap:2px;flex-wrap:wrap}
+  .subbar button{background:var(--subtab);color:#fff;border:0;border-radius:0;padding:7px 12px;
+    border-bottom:3px solid transparent;font:inherit;cursor:pointer}
+  .subbar button.active{border-bottom-color:var(--yellow)}
+  .subbar button:hover{background:#5a5a5a}
+  .subbar button.right{margin-left:auto}
+  .subbar button .run{display:inline-block;width:7px;height:7px;border-radius:50%;background:#7ee07a;margin-left:6px;vertical-align:middle}
+
+  .srcbar{background:#f6f5f2;border-bottom:1px solid var(--border);padding:6px 14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12px}
+  .srcbar select{max-width:440px}
+  .srcbar .hint{color:var(--muted);font-size:11px}
+
+  .banner{padding:6px 14px;font-size:12px;border-bottom:1px solid var(--border)}
+  .banner.warn{background:var(--warnbg);color:#6b4e00}
+  .banner.bad{background:var(--badbg);color:var(--bad)}
+
+  .view{padding:12px 14px}
+  .cols{display:grid;grid-template-columns:360px minmax(0,1fr);gap:12px;align-items:start}
+  @media (max-width:1050px){.cols{grid-template-columns:1fr}}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start}
+  .panel{background:var(--white);border:1px solid var(--border);margin-bottom:12px;min-width:0}
+  .panel>h2{margin:0;font-size:12px;font-weight:bold;padding:6px 10px;display:flex;gap:8px;align-items:center;
+    background:linear-gradient(var(--th1),var(--th2));border-bottom:1px solid var(--border)}
+  .panel>h2 .r{margin-left:auto;font-weight:normal}
+  .panel .body{padding:10px}
+
+  .form{display:grid;grid-template-columns:120px minmax(0,1fr);gap:6px 8px;align-items:center;font-size:12px}
+  .form label{color:var(--muted)}
+  .form .full{grid-column:1 / -1}
+  .form .chks{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:4px 14px}
+  input[type=text],input[type=number],input[type=search],select,textarea{
+    background:#fff;color:var(--text);border:1px solid var(--border);border-radius:0;padding:4px 6px;font:inherit;min-width:0;width:100%}
+  input[type=number]{width:100%}
+  textarea{min-height:120px;font-family:var(--mono);font-size:12px}
+  .srcbar select,.srcbar input{width:auto}
+  button{background:var(--btn);color:var(--text);border:1px solid var(--btnline);border-radius:2px;
+    padding:4px 12px;font:inherit;cursor:pointer}
+  button:hover{background:#f0f0ee}
+  button.primary{background:#fff3bf;border-color:#c9a400;font-weight:bold}
+  button.danger{color:var(--bad);border-color:var(--bad)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  button.small{padding:1px 7px;font-size:11px}
+  .topbar button{background:#5f6e7d;color:#fff;border-color:#4d5a67}
+  .topbar button:hover{background:#6c7c8c}
+  label.chk{display:inline-flex;gap:5px;align-items:center;font-size:12px;user-select:none;color:var(--text)}
+  .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .err{color:var(--bad);font-size:12px;margin-top:6px;white-space:pre-wrap}
+  .note{font-size:11px;color:var(--muted);margin-top:8px}
+  .muted{color:var(--muted)}
+  .mono{font-family:var(--mono);word-break:break-all}
+  .hidden{display:none !important}
+
+  .status{font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .spin{display:inline-block;width:10px;height:10px;border:2px solid #bbb;border-top-color:var(--accent);border-radius:50%;animation:sp 0.8s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  .tablewrap{overflow:auto;border:1px solid var(--line);background:#fff;max-height:520px}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{position:sticky;top:0;background:linear-gradient(var(--th1),var(--th2));font-weight:bold;white-space:nowrap;border-right:1px solid var(--line);z-index:1}
+  tr:hover td{background:var(--hover)}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  td.mono{font-family:var(--mono)}
+
+  .badge{display:inline-block;font-size:10px;padding:0 6px;border-radius:2px;margin:0 3px 2px 0;
+    border:1px solid var(--line);background:#f5f5f3;color:var(--muted);white-space:nowrap}
+  .b-ok{color:var(--ok);border-color:#9fd69c;background:var(--okbg)}
+  .b-warn{color:var(--warn);border-color:#e3c46d;background:var(--warnbg)}
+  .b-bad{color:var(--bad);border-color:#e7a39b;background:var(--badbg)}
+  .b-info{color:var(--link);border-color:#a9bfe8;background:#eef3fc}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:10px}
+  .card{border:1px solid var(--line);background:#fbfbfa;padding:6px 8px}
+  .card .k{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+  .card .v{font-size:16px;font-weight:bold;font-variant-numeric:tabular-nums;word-break:break-all}
+  .card .v small{font-size:11px;font-weight:normal;color:var(--muted)}
+  .card.ok{border-left:4px solid var(--ok)} .card.warn{border-left:4px solid #e0a800} .card.bad{border-left:4px solid var(--bad)}
+
+  .kv{display:grid;grid-template-columns:140px minmax(0,1fr);gap:3px 8px;font-size:12px}
+  .kv>div:nth-child(odd){color:var(--muted)}
+  .kv>div:nth-child(even){word-break:break-word}
+  h3{font-size:11px;margin:12px 0 4px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+  pre{background:#fafaf8;border:1px solid var(--line);padding:8px;font:11px/1.4 var(--mono);
+    white-space:pre-wrap;word-break:break-all;max-height:420px;overflow:auto;margin:8px 0 0}
+  pre.cmd{background:#2f3640;color:#e8e8e8;border-color:#2f3640;max-height:160px}
+  details>summary{cursor:pointer;font-size:12px;color:var(--link);margin-top:8px}
+  canvas{display:block;width:100%;background:#fff;border:1px solid var(--line)}
+  .bar{height:10px;background:var(--accent);display:inline-block;vertical-align:middle;min-width:1px}
+  .wf{display:grid;grid-template-columns:170px minmax(0,1fr) 90px;gap:4px 8px;align-items:center;font-size:12px}
+  .wf .track{position:relative;height:14px;background:#f1f0ec;border:1px solid var(--line)}
+  .wf .seg{position:absolute;top:0;bottom:0;background:var(--accent)}
+  .cert{border:1px solid var(--line);padding:8px;margin-bottom:8px;background:#fcfcfb}
+  .legend{font-size:11px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap;margin-top:4px}
+  .legend i{display:inline-block;width:10px;height:10px;margin-right:4px;vertical-align:middle}
+  dialog{background:var(--page);color:var(--text);border:1px solid var(--border);padding:0;width:min(980px,96vw)}
+  dialog>h2{margin:0;font-size:13px;padding:7px 12px;background:var(--crumb);color:var(--yellow);display:flex}
+  dialog>h2 button{margin-left:auto}
+  dialog .body{padding:12px}
+  dialog{position:fixed;top:40px;margin:0 auto;max-height:85%;overflow:auto}
+  html.embedded dialog{position:absolute}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  .infopanel{font-size:13px;line-height:1.55;max-width:980px}
+  .infopanel p{margin:6px 0}
+  .infopanel b{color:#1b3358}
+  .log{font:11px/1.4 var(--mono);color:var(--muted);max-height:140px;overflow:auto}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>TMOS Network Diagnostics <small id="verInfo"></small></h1>
+  <div class="row" style="margin:0">
+    <button id="btnRefresh" title="Reload interfaces, self IPs, NTP and system data">Refresh device data</button>
+    <button id="btnPopout" class="hidden" title="Open outside the BIG-IP GUI frame">Open in new tab &#x2197;</button>
+  </div>
+</div>
+<div class="crumb">iApps &#x203A;&#x203A; <span class="t">Network Diagnostics : <span id="crumbView">Overview</span></span>
+  <span id="hostInfo" style="font-weight:normal;font-size:12px;margin-left:10px"></span>
+  <span id="connBadge" class="mode">&#x2026;</span></div>
+<div class="subbar" id="tabs">
+  <button data-view="overview" class="active">Overview</button>
+  <button data-view="quick">Quick check</button>
+  <button data-view="ping">Ping / MTU</button>
+  <button data-view="latency">Latency &amp; Jitter</button>
+  <button data-view="trace">Traceroute</button>
+  <button data-view="dns">DNS</button>
+  <button data-view="tcp">TCP / HTTP</button>
+  <button data-view="tls">TLS</button>
+  <button data-view="capture">Packet capture</button>
+  <button data-view="ifaces">Interfaces &amp; routes</button>
+  <button data-view="jobs">Jobs &amp; files</button>
+  <button data-view="info" class="right">Info</button>
+</div>
+<div class="srcbar" id="srcbar">
+  <b>Source</b>
+  <select id="srcSel" title="Source interface / address used for the tests"><option value="auto">auto (routing table)</option></select>
+  <label class="chk">Address family
+    <select id="famSel"><option value="">auto</option><option value="4">IPv4</option><option value="6">IPv6</option></select></label>
+  <span class="hint" id="srcHint">Tests run on the BIG-IP host (Linux) with the routing table of the selected route domain. Targets accept <span class="mono">host%RD</span>.</span>
+</div>
+<div id="sessBanner" class="banner bad hidden"></div>
+
+<!-- ============================ OVERVIEW ============================ -->
+<div class="view" id="v-overview">
+  <div class="grid2">
+    <div class="panel"><h2>Time synchronization (NTP) <span class="r" id="ntpBadge"></span></h2><div class="body" id="ntpBody">
+      <span class="muted">Loading&#x2026;</span></div></div>
+    <div class="panel"><h2>Device</h2><div class="body" id="devBody"><span class="muted">Loading&#x2026;</span></div></div>
+  </div>
+  <div class="grid2">
+    <div class="panel"><h2>DNS resolvers</h2><div class="body" id="dnsResBody"><span class="muted">Loading&#x2026;</span></div></div>
+    <div class="panel"><h2>Tools on this device</h2><div class="body" id="toolsBody"><span class="muted">Loading&#x2026;</span></div></div>
+  </div>
+  <div class="panel"><h2>Activity log</h2><div class="body"><div id="log" class="log"></div></div></div>
+</div>
+
+<!-- ============================ QUICK CHECK ============================ -->
+<div class="view hidden" id="v-quick">
+  <div class="cols">
+    <div class="panel"><h2>Quick path check</h2><div class="body">
+      <div class="form">
+        <label for="q_target">Target</label><input type="text" id="q_target" placeholder="host, IPv4, IPv6 (optional %RD)">
+        <label for="q_port">TCP port</label><input type="number" id="q_port" value="443" min="1" max="65535">
+        <div class="chks"><label class="chk"><input type="checkbox" id="q_tls" checked> TLS handshake + certificate</label></div>
+      </div>
+      <div class="row"><button class="primary" data-run="quick">Run check</button><button data-stop="quick" disabled>Stop</button></div>
+      <div class="note">Runs DNS (for names), 4&#xD7; ICMP, 3&#xD7; TCP connect and an optional TLS handshake in one go &#x2013; a first answer to &#x201C;is the path OK?&#x201D;.</div>
+      <div class="err" id="quick-err"></div>
+    </div></div>
+    <div>
+      <div class="panel"><h2>Result <span class="r status" id="quick-status"></span></h2><div class="body" id="quick-res"><span class="muted">No result yet.</span></div></div>
+      <div class="panel"><h2>Output</h2><div class="body"><pre class="cmd hidden" id="quick-cmd"></pre><pre id="quick-raw" class="hidden"></pre></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ PING / MTU ============================ -->
+<div class="view hidden" id="v-ping">
+  <div class="cols">
+    <div class="panel"><h2>Ping</h2><div class="body">
+      <div class="form">
+        <label for="p_target">Target</label><input type="text" id="p_target" placeholder="host, IPv4, IPv6 (optional %RD)">
+        <label for="p_mode">Mode</label><select id="p_mode"><option value="ping">ICMP echo (ping)</option><option value="pmtu">Path MTU discovery (DF sweep + tracepath)</option></select>
+        <label for="p_count" class="pm">Count</label><input class="pm" type="number" id="p_count" value="5" min="1" max="10000">
+        <label for="p_interval" class="pm">Interval (s)</label><input class="pm" type="number" id="p_interval" value="1" min="0.2" max="60" step="0.1">
+        <label for="p_size" class="pm">Payload (bytes)</label><input class="pm" type="number" id="p_size" value="56" min="0" max="65000">
+        <label for="p_timeout" class="pm">Reply timeout (s)</label><input class="pm" type="number" id="p_timeout" value="2" min="1" max="30">
+        <label for="p_ttl" class="pm">TTL / hop limit</label><input class="pm" type="number" id="p_ttl" placeholder="default" min="1" max="255">
+        <label for="p_tos" class="pm">TOS byte</label><input class="pm" type="number" id="p_tos" placeholder="default (e.g. 184 = DSCP EF)" min="0" max="255">
+        <div class="chks pm"><label class="chk"><input type="checkbox" id="p_df"> Don't fragment (DF)</label></div>
+        <label for="p_maxmtu" class="mm hidden">Max MTU</label><input class="mm hidden" type="number" id="p_maxmtu" value="1500" min="576" max="9216">
+      </div>
+      <div class="row"><button class="primary" data-run="ping">Start</button><button data-stop="ping" disabled>Stop</button></div>
+      <div class="note">Ping uses <span class="mono">ping -D -n</span>; Stop sends SIGINT so the summary is still printed. PMTU uses a binary search with DF set and shows <span class="mono">tracepath</span> output.</div>
+      <div class="err" id="ping-err"></div>
+    </div></div>
+    <div>
+      <div class="panel"><h2>Result <span class="r status" id="ping-status"></span></h2><div class="body" id="ping-res"><span class="muted">No result yet.</span></div></div>
+      <div class="panel"><h2>Output <span class="r"><button class="small" data-copy="ping">Copy</button> <button class="small" data-save="ping">Download</button></span></h2>
+        <div class="body"><pre class="cmd hidden" id="ping-cmd"></pre><pre id="ping-raw" class="hidden"></pre></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ LATENCY ============================ -->
+<div class="view hidden" id="v-latency">
+  <div class="cols">
+    <div class="panel"><h2>Latency &amp; jitter monitor</h2><div class="body">
+      <div class="form">
+        <label for="l_target">Target</label><input type="text" id="l_target" placeholder="host, IPv4, IPv6 (optional %RD)">
+        <label for="l_mode">Probe</label><select id="l_mode"><option value="icmp">ICMP echo</option><option value="tcp">TCP connect (handshake time)</option></select>
+        <label for="l_port" class="lt hidden">TCP port</label><input class="lt hidden" type="number" id="l_port" value="443" min="1" max="65535">
+        <label for="l_count">Probes</label><input type="number" id="l_count" value="120" min="2" max="10000">
+        <label for="l_interval">Interval (s)</label><input type="number" id="l_interval" value="0.5" min="0.2" max="60" step="0.1">
+        <label for="l_size" class="li">Payload (bytes)</label><input class="li" type="number" id="l_size" value="56" min="0" max="65000">
+        <label for="l_tos" class="li">TOS byte</label><input class="li" type="number" id="l_tos" placeholder="default (184 = EF)" min="0" max="255">
+      </div>
+      <div class="row"><button class="primary" data-run="latency">Start</button><button data-stop="latency" disabled>Stop</button>
+        <button data-csv="latency">CSV</button></div>
+      <div class="note">Jitter = mean |RTT(n) &#x2212; RTT(n&#x2212;1)| (IPDV); RFC&#xA0;3550 = smoothed estimator (gain 1/16). MOS is a rough estimate (simplified E-model, ITU-T G.107 inspired, one-way delay &#x2248; RTT/2) &#x2013; indicative only, not a measurement.</div>
+      <div class="err" id="latency-err"></div>
+    </div></div>
+    <div>
+      <div class="panel"><h2>Live statistics <span class="r status" id="latency-status"></span></h2><div class="body">
+        <div id="latency-cards" class="cards"></div>
+        <canvas id="latChart" height="240"></canvas>
+        <div class="legend"><span><i style="background:#3366cc"></i>RTT</span><span><i style="background:#e0a800"></i>avg</span><span><i style="background:#c0392b"></i>lost probe</span><span><i style="background:#9fc0f0"></i>p95</span></div>
+        <h3>Distribution</h3>
+        <canvas id="latHist" height="120"></canvas>
+        <div id="latency-res"></div>
+      </div></div>
+      <div class="panel"><h2>Output</h2><div class="body"><pre class="cmd hidden" id="latency-cmd"></pre><details><summary>raw output</summary><pre id="latency-raw"></pre></details></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ TRACEROUTE ============================ -->
+<div class="view hidden" id="v-trace">
+  <div class="cols">
+    <div class="panel"><h2>Traceroute</h2><div class="body">
+      <div class="form">
+        <label for="t_target">Target</label><input type="text" id="t_target" placeholder="host, IPv4, IPv6 (optional %RD)">
+        <label for="t_proto">Protocol</label><select id="t_proto"><option value="icmp">ICMP (-I)</option><option value="udp">UDP (default)</option><option value="tcp">TCP SYN (-T)</option></select>
+        <label for="t_port">Port</label><input type="number" id="t_port" placeholder="UDP 33434+ / TCP 80" min="1" max="65535">
+        <label for="t_max">Max hops</label><input type="number" id="t_max" value="30" min="1" max="64">
+        <label for="t_q">Queries / hop</label><input type="number" id="t_q" value="3" min="1" max="10">
+        <label for="t_wait">Wait (s)</label><input type="number" id="t_wait" value="2" min="0.5" max="10" step="0.5">
+        <label for="t_first">First TTL</label><input type="number" id="t_first" value="1" min="1" max="64">
+        <div class="chks"><label class="chk"><input type="checkbox" id="t_names"> Resolve hop names (slower)</label></div>
+      </div>
+      <div class="row"><button class="primary" data-run="trace">Start</button><button data-stop="trace" disabled>Stop</button></div>
+      <div class="note">TCP SYN traceroute to the service port is often the only method that passes firewalls. Loss at intermediate hops alone is usually ICMP rate limiting, not real loss.</div>
+      <div class="err" id="trace-err"></div>
+    </div></div>
+    <div>
+      <div class="panel"><h2>Hops <span class="r status" id="trace-status"></span></h2><div class="body" id="trace-res"><span class="muted">No result yet.</span></div></div>
+      <div class="panel"><h2>Output <span class="r"><button class="small" data-copy="trace">Copy</button> <button class="small" data-save="trace">Download</button></span></h2>
+        <div class="body"><pre class="cmd hidden" id="trace-cmd"></pre><pre id="trace-raw" class="hidden"></pre></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ DNS ============================ -->
+<div class="view hidden" id="v-dns">
+  <div class="cols">
+    <div class="panel"><h2>DNS lookup (dig)</h2><div class="body">
+      <div class="form">
+        <label for="d_name">Name / IP</label><input type="text" id="d_name" placeholder="www.example.com or 192.0.2.1 (PTR)">
+        <label for="d_type">Type</label><select id="d_type"></select>
+        <label for="d_servers">Servers</label><input type="text" id="d_servers" placeholder="empty = system resolver; a,b,c = compare">
+        <div class="full row" style="margin:0"><button class="small" id="d_useSys">Use BIG-IP sys dns servers</button><button class="small" id="d_usePub">+ public (1.1.1.1, 8.8.8.8, 9.9.9.9)</button></div>
+        <label for="d_port">Port</label><input type="number" id="d_port" value="53" min="1" max="65535">
+        <label for="d_timeout">Timeout (s)</label><input type="number" id="d_timeout" value="3" min="1" max="15">
+        <div class="chks"><label class="chk"><input type="checkbox" id="d_tcp"> TCP</label><label class="chk"><input type="checkbox" id="d_dnssec"> DNSSEC (DO)</label>
+          <label class="chk"><input type="checkbox" id="d_norec"> no recursion</label><label class="chk"><input type="checkbox" id="d_trace"> +trace</label><label class="chk"><input type="checkbox" id="d_nsid"> NSID</label></div>
+      </div>
+      <div class="row"><button class="primary" data-run="dns">Query</button><button data-stop="dns" disabled>Stop</button></div>
+      <div class="note">Several servers are queried one after the other; differing answers are highlighted. Note: the BIG-IP host resolver is not the same as a TMM DNS listener / GSLB.</div>
+      <div class="err" id="dns-err"></div>
+    </div></div>
+    <div>
+      <div class="panel"><h2>Answers <span class="r status" id="dns-status"></span></h2><div class="body" id="dns-res"><span class="muted">No result yet.</span></div></div>
+      <div class="panel"><h2>Output <span class="r"><button class="small" data-copy="dns">Copy</button> <button class="small" data-save="dns">Download</button></span></h2>
+        <div class="body"><pre class="cmd hidden" id="dns-cmd"></pre><pre id="dns-raw" class="hidden"></pre></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ TCP / HTTP ============================ -->
+<div class="view hidden" id="v-tcp">
+  <div class="cols">
+    <div>
+      <div class="panel"><h2>TCP port test</h2><div class="body">
+        <div class="form">
+          <label for="c_target">Target</label><input type="text" id="c_target" placeholder="host, IPv4, IPv6 (optional %RD)">
+          <label for="c_ports">Ports</label><input type="text" id="c_ports" value="22,53,80,443,8443" placeholder="22,80,443,8000-8010 (max 256)">
+          <label for="c_count">Repeats</label><input type="number" id="c_count" value="1" min="1" max="100">
+          <label for="c_timeout">Timeout (s)</label><input type="number" id="c_timeout" value="3" min="0.2" max="30" step="0.1">
+          <div class="chks"><label class="chk"><input type="checkbox" id="c_banner"> read banner (SSH, SMTP, FTP &#x2026;)</label></div>
+        </div>
+        <div class="row"><button class="primary" data-run="tcp">Test ports</button><button data-stop="tcp" disabled>Stop</button></div>
+        <div class="note">open = handshake completed &#xB7; closed = RST (reachable, no listener) &#xB7; filtered = no answer (firewall / routing). UDP cannot be tested reliably this way.</div>
+        <div class="err" id="tcp-err"></div>
+      </div></div>
+      <div class="panel"><h2>HTTP(S) probe (curl)</h2><div class="body">
+        <div class="form">
+          <label for="h_url">URL</label><input type="text" id="h_url" placeholder="https://www.example.com/health">
+          <label for="h_method">Method</label><select id="h_method"><option>GET</option><option>HEAD</option></select>
+          <label for="h_http">HTTP version</label><select id="h_http"><option value="">auto</option><option value="1.1">HTTP/1.1</option><option value="2">HTTP/2</option></select>
+          <label for="h_resolve">Resolve to IP</label><input type="text" id="h_resolve" placeholder="optional: test a specific VIP / pool member">
+          <label for="h_proxy">Proxy</label><input type="text" id="h_proxy" placeholder="optional: http://proxy:3128 (default: direct)">
+          <label for="h_timeout">Timeout (s)</label><input type="number" id="h_timeout" value="15" min="1" max="120">
+          <div class="chks"><label class="chk"><input type="checkbox" id="h_follow"> follow redirects</label><label class="chk"><input type="checkbox" id="h_insecure"> ignore certificate errors (-k)</label>
+            <label class="chk"><input type="checkbox" id="h_verbose"> verbose (TLS details)</label></div>
+        </div>
+        <div class="row"><button class="primary" data-run="http">Probe</button><button data-stop="http" disabled>Stop</button></div>
+        <div class="err" id="http-err"></div>
+      </div></div>
+    </div>
+    <div>
+      <div class="panel"><h2>Port test result <span class="r status" id="tcp-status"></span></h2><div class="body"><div id="tcp-res"><span class="muted">No result yet.</span></div>
+        <pre class="cmd hidden" id="tcp-cmd"></pre><details><summary>raw output</summary><pre id="tcp-raw"></pre></details></div></div>
+      <div class="panel"><h2>HTTP result <span class="r status" id="http-status"></span></h2><div class="body"><div id="http-res"><span class="muted">No result yet.</span></div>
+        <pre class="cmd hidden" id="http-cmd"></pre><details><summary>raw output</summary><pre id="http-raw"></pre></details></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ TLS ============================ -->
+<div class="view hidden" id="v-tls">
+  <div class="cols">
+    <div class="panel"><h2>TLS handshake (openssl s_client)</h2><div class="body">
+      <div class="form">
+        <label for="s_target">Target</label><input type="text" id="s_target" placeholder="host, IPv4, IPv6 (optional %RD)">
+        <label for="s_port">Port</label><input type="number" id="s_port" value="443" min="1" max="65535">
+        <label for="s_sni">SNI</label><input type="text" id="s_sni" placeholder="default: target name">
+        <label for="s_ver">Version</label><select id="s_ver"><option value="auto">auto (highest)</option><option value="tls1_3">TLS 1.3 only</option><option value="tls1_2">TLS 1.2 only</option><option value="tls1_1">TLS 1.1 only</option><option value="tls1">TLS 1.0 only</option></select>
+        <label for="s_alpn">ALPN</label><input type="text" id="s_alpn" placeholder="e.g. h2,http/1.1">
+        <label for="s_starttls">STARTTLS</label><select id="s_starttls"></select>
+        <label for="s_timeout">Timeout (s)</label><input type="number" id="s_timeout" value="10" min="2" max="60">
+        <div class="chks"><label class="chk"><input type="checkbox" id="s_scan" checked> protocol version scan</label><label class="chk"><input type="checkbox" id="s_ocsp"> OCSP stapling</label></div>
+      </div>
+      <div class="row"><button class="primary" data-run="tls">Connect</button><button data-stop="tls" disabled>Stop</button></div>
+      <div class="note">Verification uses the BIG-IP <span class="mono">/config/ssl/ssl.crt/ca-bundle.crt</span>. The capabilities depend on the OpenSSL version of the host (shown in the result). openssl s_client cannot bind a source address; routing and route domain are honored.</div>
+      <div class="err" id="tls-err"></div>
+    </div></div>
+    <div>
+      <div class="panel"><h2>Result <span class="r status" id="tls-status"></span></h2><div class="body" id="tls-res"><span class="muted">No result yet.</span></div></div>
+      <div class="panel"><h2>Output <span class="r"><button class="small" data-copy="tls">Copy</button> <button class="small" data-save="tls">Download</button></span></h2>
+        <div class="body"><pre class="cmd hidden" id="tls-cmd"></pre><details><summary>raw output</summary><pre id="tls-raw"></pre></details></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ CAPTURE ============================ -->
+<div class="view hidden" id="v-capture">
+  <div class="banner warn" style="margin:-12px -14px 12px">Packet captures can contain personal data and credentials. Capture only with a documented reason and approval, keep the filter as narrow as possible and delete the file after analysis. Every start is written to the audit log.</div>
+  <div class="cols">
+    <div class="panel"><h2>Packet capture (tcpdump)</h2><div class="body">
+      <div class="form">
+        <label for="x_iface">Interface</label><select id="x_iface"></select>
+        <label for="x_noise">TMM details</label><select id="x_noise">
+          <option value="">none</option><option value=":n">:n &#x2013; low</option><option value=":nn">:nn &#x2013; medium</option>
+          <option value=":nnn">:nnn &#x2013; high (F5 Wireshark plugin)</option><option value=":nnnp">:nnnp &#x2013; high + peer flow</option></select>
+        <label for="x_host">Host</label><input type="text" id="x_host" placeholder="optional IP (host x)">
+        <label for="x_port">Port</label><input type="number" id="x_port" placeholder="optional" min="1" max="65535">
+        <label for="x_proto">Protocol</label><select id="x_proto"><option value="">any</option><option>tcp</option><option>udp</option><option>icmp</option><option>icmp6</option><option>arp</option></select>
+        <label for="x_filter">BPF filter</label><input type="text" id="x_filter" placeholder="generated from the fields, or write your own">
+        <label for="x_count">Max packets</label><input type="number" id="x_count" value="10000" min="1" max="10000000">
+        <label for="x_dur">Max duration (s)</label><input type="number" id="x_dur" value="60" min="1" max="3600">
+        <label for="x_snap">Snap length</label><input type="number" id="x_snap" value="0" min="0" max="65535" title="0 = full packet">
+        <label for="x_maxmb">Max file (MB)</label><input type="number" id="x_maxmb" value="50" min="1" max="200">
+      </div>
+      <div class="row"><button class="primary" data-run="capture">Start capture</button><button data-stop="capture" disabled>Stop</button></div>
+      <div class="row"><button id="x_dl" disabled>Download .pcap</button><button id="x_top" disabled>Top conversations</button><button id="x_del" class="danger" disabled>Delete file</button></div>
+      <div class="note">The capture is written to <span class="mono">/shared/tmp/netdiag/&lt;job&gt;/capture.pcap</span> (mode 600) and removed automatically after 24 h. With <span class="mono">0.0</span> all TMM interfaces are captured. Captures on a busy production system cost CPU &#x2013; use filters and limits.</div>
+      <div class="err" id="capture-err"></div>
+    </div></div>
+    <div>
+      <div class="panel"><h2>Capture <span class="r status" id="capture-status"></span></h2><div class="body">
+        <div id="capture-cards" class="cards"></div>
+        <div class="row" style="margin-top:0"><label class="chk"><input type="checkbox" id="x_live" checked> live preview</label>
+          <label class="chk"><input type="checkbox" id="x_verbose"> verbose decode (-v)</label>
+          <label class="chk">lines <select id="x_lines"><option>100</option><option selected>200</option><option>500</option><option>1000</option></select></label>
+          <button class="small" id="x_refresh">Refresh preview</button></div>
+        <pre id="capture-preview" style="max-height:520px">No packets yet.</pre>
+        <div id="capture-res"></div>
+      </div></div>
+      <div class="panel"><h2>Output</h2><div class="body"><pre class="cmd hidden" id="capture-cmd"></pre><pre id="capture-raw" class="hidden"></pre></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ INTERFACES ============================ -->
+<div class="view hidden" id="v-ifaces">
+  <div class="panel"><h2>Self IPs (TMM)</h2><div class="body" id="if-self"><span class="muted">Loading&#x2026;</span></div></div>
+  <div class="grid2">
+    <div class="panel"><h2>VLANs and route domains</h2><div class="body" id="if-vlan"></div></div>
+    <div class="panel"><h2>Host interfaces (Linux)</h2><div class="body" id="if-linux"></div></div>
+  </div>
+  <div class="panel"><h2>Routes, ARP / NDP <span class="r"><button class="small" data-show="route">Host routes</button> <button class="small" data-show="tmmroute">TMM routes</button>
+    <button class="small" data-show="arp">ARP (TMM)</button> <button class="small" data-show="ndp">NDP (TMM)</button> <button class="small" data-show="neigh">Host neighbors</button> <button class="small" data-show="ifstat">Interface stats</button></span></h2>
+    <div class="body"><pre id="if-out">Select a view above.</pre></div></div>
+</div>
+
+<!-- ============================ JOBS ============================ -->
+<div class="view hidden" id="v-jobs">
+  <div class="panel"><h2>Jobs and capture files on the device <span class="r"><button class="small" id="j_reload">Reload</button> <button class="small danger" id="j_clean">Delete all finished</button></span></h2>
+    <div class="body"><div id="jobsBody"><span class="muted">Loading&#x2026;</span></div>
+    <div class="note">Location: <span class="mono">/shared/tmp/netdiag</span> &#xB7; jobs older than 24 h are removed automatically when a new job starts.</div></div></div>
+</div>
+
+<!-- ============================ INFO ============================ -->
+<div class="view hidden" id="v-info">
+  <div class="panel"><h2>About</h2><div class="body infopanel">
+    <p><b>TMOS Network Diagnostics</b> <span id="infoVer"></span> &#x2013; ping, latency &amp; jitter, path MTU, traceroute, DNS, TCP port test, HTTP(S) timing, TLS / certificates, packet capture and NTP status directly on the BIG-IP, with selectable source interface / self IP and route domain.</p>
+    <p><b>For lab / debug use only.</b> Community tool &#x2013; not an F5 product and not supported by F5. Authored by <b>Markus Jupe</b>.</p>
+    <p><b>How it works:</b> the page runs the diagnostic commands through iControl REST <span class="mono">/mgmt/tm/util/bash</span> with your existing GUI session. All commands therefore run with the rights of your BIG-IP role (Administrator required). The extension itself has no extra privileges; the worker only registers the Applications LX entry and writes audit entries to <span class="mono">/var/log/restnoded/restnoded.log</span>.</p>
+    <p><b>Input validation:</b> every field is checked against a strict whitelist before a command is built; values are single-quoted, and the script is transferred base64-encoded. Click on the dark command box in each result to see exactly what was executed.</p>
+    <p><b>Jobs:</b> longer tests run as background jobs in <span class="mono">/shared/tmp/netdiag</span> with a watchdog and size limits; they survive a page reload and can be stopped (SIGINT) at any time.</p>
+    <p><b>Not available:</b> appliance mode (no bash), BIG-IP Next. Traffic sent from the host uses the host / TMM routing; it does not pass through virtual servers.</p>
+  </div></div>
+</div>
+
+<dialog id="dlg"><h2><span id="dlgTitle">Output</span><button class="small" id="dlgClose">Close</button></h2><div class="body"><pre id="dlgBody" style="max-height:70vh"></pre></div></dialog>
+
+<script src="netdiag-lib.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
