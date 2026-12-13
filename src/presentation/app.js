@@ -731,7 +731,11 @@ function renderLatency() {
 
 function canvasCtx(cv) {
     var dpr = window.devicePixelRatio || 1;
-    var w = cv.clientWidth || 600, h = parseInt(cv.getAttribute("height"), 10);
+    /* the logical height comes from the HTML attribute once. Setting cv.height below rewrites
+     * that attribute to the device-pixel height, so reading it again on the next poll made the
+     * canvas grow by dpr on every draw (visible at 125-150 % scaling) until it hit the max size. */
+    if (!cv._logicalH) { cv._logicalH = parseInt(cv.getAttribute("height"), 10) || 120; }
+    var w = cv.clientWidth || 600, h = cv._logicalH;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + "px"; }
     var c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
     c.font = "10px Verdana, sans-serif";
