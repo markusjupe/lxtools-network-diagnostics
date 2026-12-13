@@ -396,6 +396,10 @@
     <div class="note">Runs <span class="mono">tmsh show sys connection</span> on the BIG-IP (up to 5000 lines). Top talkers are counted from the records by client address and by client &gt; server. Check the first record against the raw output if the counts look wrong.</div>
     <div id="c_tables"></div>
   </div></div>
+  <div class="panel"><h2>Endpoints and talkers (map)</h2><div class="body">
+    <div id="c_map"><span class="muted">Load the connection table to draw the map.</span></div>
+    <div class="note">Drag a node to move it; the layout settles on its own. Blue = client only, green = server only, amber = both. Line width = number of records between the two endpoints.</div>
+  </div></div>
   <div class="panel"><h2>Raw output</h2><div class="body"><pre id="c_out" style="max-height:520px">Press &quot;Load connection table&quot;.</pre></div></div>
 </div>
 

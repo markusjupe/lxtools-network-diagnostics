@@ -1080,30 +1080,34 @@ L.parseTls = function (txt) {
 /* ------------------------------------------------------------------ */
 L.CONN_CMD = "tmsh show sys connection 2>&1 | head -n 5000\n";
 
-/* Parses the tmsh stanza output: one "field value" pair per line, a new record starts at each
- * cs-client-addr line. Only field names are read; unknown lines are ignored. */
+/* tmsh prints one record per line, without a header:
+ *   cs-client  cs-server  ss-client  ss-server  proto  count  (tmm: n)  ...
+ * where each address is addr:port (for icmp the port column is the ICMP type).
+ * Lines that do not match this layout (warnings, "Sys::Connections", "Total ...") are ignored. */
+function splitAddr(s) {
+    var i = s.lastIndexOf(":");
+    if (i < 0) { return { addr: s, port: "" }; }
+    return { addr: s.slice(0, i).replace(/^\[|\]$/g, ""), port: s.slice(i + 1) };
+}
 L.parseConnections = function (txt) {
-    var recs = [], cur = null;
+    var recs = [];
     String(txt || "").split("\n").forEach(function (l) {
-        var m = /^\s*([A-Za-z][A-Za-z0-9-]*)\s+(\S.*?)\s*$/.exec(l);
+        var m = /^\s*(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d+)\s+\(tmm:\s*\d+\)/.exec(l);
         if (!m) { return; }
-        var k = m[1].toLowerCase();
-        if (k === "total") { return; }
-        if (k === "cs-client-addr" && (!cur || cur["cs-client-addr"] !== undefined)) { cur = {}; recs.push(cur); }
-        if (cur) { cur[k] = m[2]; }
+        var c = splitAddr(m[1]), s = splitAddr(m[2]);
+        recs.push({ client: c.addr, clientPort: c.port, server: s.addr, serverPort: s.port, proto: m[5], count: parseInt(m[6], 10) });
     });
     return recs;
 };
 
-/* Top talkers: connections per client address, and per client > server pair.
- * The server is ss-server-addr when tmsh reports it, otherwise cs-server-addr. */
+/* Top talkers: records per client address, and per client > server pair.
+ * The first address is the client side, the second the server side. */
 L.topTalkers = function (recs, n) {
     var byClient = {}, byPair = {};
     recs.forEach(function (r) {
-        var c = r["cs-client-addr"]; if (!c) { return; }
-        var srv = r["ss-server-addr"] || r["cs-server-addr"] || "";
-        byClient[c] = (byClient[c] || 0) + 1;
-        var pk = c + " > " + srv; byPair[pk] = (byPair[pk] || 0) + 1;
+        if (!r.client) { return; }
+        byClient[r.client] = (byClient[r.client] || 0) + 1;
+        var pk = r.client + " > " + r.server; byPair[pk] = (byPair[pk] || 0) + 1;
     });
     function top(o) {
         return Object.keys(o).map(function (k) { return { key: k, count: o[k] }; })
