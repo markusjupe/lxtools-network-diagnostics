@@ -164,7 +164,7 @@
   <button data-view="dns">DNS</button>
   <button data-view="tcp">TCP / HTTP</button>
   <button data-view="tls">TLS</button>
-  <button data-view="capture">Packet capture</button>
+  <button data-view="connections">Connections &amp; talkers</button>
   <button data-view="ifaces">Interfaces &amp; routes</button>
   <button data-view="jobs">Jobs &amp; files</button>
   <button data-view="info" class="right">Info</button>
@@ -390,43 +390,13 @@
   </div>
 </div>
 
-<!-- ============================ CAPTURE ============================ -->
-<div class="view hidden" id="v-capture">
-  <div class="banner warn" style="margin:-12px -14px 12px">Packet captures can contain personal data and credentials. Capture only with a documented reason and approval, keep the filter as narrow as possible and delete the file after analysis. Every start is written to the audit log.</div>
-  <div class="cols">
-    <div class="panel"><h2>Packet capture (tcpdump)</h2><div class="body">
-      <div class="form">
-        <label for="x_iface">Interface</label><select id="x_iface"></select>
-        <label for="x_noise">TMM details</label><select id="x_noise">
-          <option value="">none</option><option value=":n">:n &#x2013; low</option><option value=":nn">:nn &#x2013; medium</option>
-          <option value=":nnn">:nnn &#x2013; high (F5 Wireshark plugin)</option><option value=":nnnp">:nnnp &#x2013; high + peer flow</option></select>
-        <label for="x_host">Host</label><input type="text" id="x_host" placeholder="optional IP (host x)">
-        <label for="x_port">Port</label><input type="number" id="x_port" placeholder="optional" min="1" max="65535">
-        <label for="x_proto">Protocol</label><select id="x_proto"><option value="">any</option><option>tcp</option><option>udp</option><option>icmp</option><option>icmp6</option><option>arp</option></select>
-        <label for="x_filter">BPF filter</label><input type="text" id="x_filter" placeholder="generated from the fields, or write your own">
-        <label for="x_count">Max packets</label><input type="number" id="x_count" value="10000" min="1" max="10000000">
-        <label for="x_dur">Max duration (s)</label><input type="number" id="x_dur" value="60" min="1" max="3600">
-        <label for="x_snap">Snap length</label><input type="number" id="x_snap" value="0" min="0" max="65535" title="0 = full packet">
-        <label for="x_maxmb">Max file (MB)</label><input type="number" id="x_maxmb" value="50" min="1" max="200">
-      </div>
-      <div class="row"><button class="primary" data-run="capture">Start capture</button><button data-stop="capture" disabled>Stop</button></div>
-      <div class="row"><button id="x_dl" disabled>Download .pcap</button><button id="x_top" disabled>Top conversations</button><button id="x_del" class="danger" disabled>Delete file</button></div>
-      <div class="note">The capture is written to <span class="mono">/shared/tmp/netdiag/&lt;job&gt;/capture.pcap</span> (mode 600) and removed automatically after 24 h. With <span class="mono">0.0</span> all TMM interfaces are captured. Captures on a busy production system cost CPU &#x2013; use filters and limits.</div>
-      <div class="err" id="capture-err"></div>
-    </div></div>
-    <div>
-      <div class="panel"><h2>Capture <span class="r status" id="capture-status"></span></h2><div class="body">
-        <div id="capture-cards" class="cards"></div>
-        <div class="row" style="margin-top:0"><label class="chk"><input type="checkbox" id="x_live" checked> live preview</label>
-          <label class="chk"><input type="checkbox" id="x_verbose"> verbose decode (-v)</label>
-          <label class="chk">lines <select id="x_lines"><option>100</option><option selected>200</option><option>500</option><option>1000</option></select></label>
-          <button class="small" id="x_refresh">Refresh preview</button></div>
-        <pre id="capture-preview" style="max-height:520px">No packets yet.</pre>
-        <div id="capture-res"></div>
-      </div></div>
-      <div class="panel"><h2>Output</h2><div class="body"><pre class="cmd hidden" id="capture-cmd"></pre><pre id="capture-raw" class="hidden"></pre></div></div>
-    </div>
-  </div>
+<!-- ============================ CONNECTIONS ============================ -->
+<div class="view hidden" id="v-connections">
+  <div class="panel"><h2>Connection table (TMM) and top talkers <span class="r"><button class="small" id="c_load">Load connection table</button></span></h2><div class="body">
+    <div class="note">Runs <span class="mono">tmsh show sys connection</span> on the BIG-IP (up to 5000 lines). Top talkers are counted from the records by client address and by client &gt; server. Check the first record against the raw output if the counts look wrong.</div>
+    <div id="c_tables"></div>
+  </div></div>
+  <div class="panel"><h2>Raw output</h2><div class="body"><pre id="c_out" style="max-height:520px">Press &quot;Load connection table&quot;.</pre></div></div>
 </div>
 
 <!-- ============================ INTERFACES ============================ -->
@@ -443,7 +413,7 @@
 
 <!-- ============================ JOBS ============================ -->
 <div class="view hidden" id="v-jobs">
-  <div class="panel"><h2>Jobs and capture files on the device <span class="r"><button class="small" id="j_reload">Reload</button> <button class="small danger" id="j_clean">Delete all finished</button></span></h2>
+  <div class="panel"><h2>Jobs on the device <span class="r"><button class="small" id="j_reload">Reload</button> <button class="small danger" id="j_clean">Delete all finished</button></span></h2>
     <div class="body"><div id="jobsBody"><span class="muted">Loading&#x2026;</span></div>
     <div class="note">Location: <span class="mono">/shared/tmp/netdiag</span> &#xB7; jobs older than 24 h are removed automatically when a new job starts.</div></div></div>
 </div>
@@ -451,7 +421,7 @@
 <!-- ============================ INFO ============================ -->
 <div class="view hidden" id="v-info">
   <div class="panel"><h2>About</h2><div class="body infopanel">
-    <p><b>TMOS Network Diagnostics</b> <span id="infoVer"></span> &#x2013; ping, latency &amp; jitter, path MTU, traceroute, DNS, TCP port test, HTTP(S) timing, TLS / certificates, packet capture and NTP status directly on the BIG-IP, with selectable source interface / self IP and route domain.</p>
+    <p><b>TMOS Network Diagnostics</b> <span id="infoVer"></span> &#x2013; ping, latency &amp; jitter, path MTU, traceroute, DNS, TCP port test, HTTP(S) timing, TLS / certificates, connection table and top talkers, and NTP status directly on the BIG-IP, with selectable source interface / self IP and route domain.</p>
     <p><b>For lab / debug use only.</b> Community tool &#x2013; not an F5 product and not supported by F5. Authored by <b>Markus Jupe</b>.</p>
     <p><b>How it works:</b> the page runs the diagnostic commands through iControl REST <span class="mono">/mgmt/tm/util/bash</span> with your existing GUI session. All commands therefore run with the rights of your BIG-IP role (Administrator required). The extension itself has no extra privileges; the worker only registers the Applications LX entry and writes audit entries to <span class="mono">/var/log/restnoded/restnoded.log</span>.</p>
     <p><b>Input validation:</b> every field is checked against a strict whitelist before a command is built; values are single-quoted, and the script is transferred base64-encoded. Click on the dark command box in each result to see exactly what was executed.</p>

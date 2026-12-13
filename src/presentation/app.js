@@ -20,9 +20,9 @@ var S = {
     sysDns: { nameServers: [], search: [] }, ntp: { servers: [] },
     jobs: {},      /* tool -> {id, off, out, t0, meta, timer, fails} */
     last: {},      /* tool -> {out, script, done, rc, meta} */
-    tools: {}, dev: {}, view: "overview", capId: null, capSize: 0
+    tools: {}, dev: {}, view: "overview"
 };
-var TOOLS = ["quick", "ping", "latency", "trace", "dns", "tcp", "http", "tls", "capture"];
+var TOOLS = ["quick", "ping", "latency", "trace", "dns", "tcp", "http", "tls"];
 var AUDIT_NAME = { trace: "traceroute" };
 var SERVICES = { 20: "ftp-data", 21: "ftp", 22: "ssh", 23: "telnet", 25: "smtp", 49: "tacacs", 53: "dns", 80: "http", 88: "kerberos", 110: "pop3",
     123: "ntp", 135: "msrpc", 139: "netbios", 143: "imap", 161: "snmp", 389: "ldap", 443: "https", 445: "smb", 465: "smtps", 514: "syslog",
@@ -147,8 +147,8 @@ function login() {
 /* views                                                               */
 /* ------------------------------------------------------------------ */
 var VIEW_LABEL = { overview: "Overview", quick: "Quick check", ping: "Ping / MTU", latency: "Latency & Jitter", trace: "Traceroute", dns: "DNS",
-    tcp: "TCP / HTTP", tls: "TLS", capture: "Packet capture", ifaces: "Interfaces & routes", jobs: "Jobs & files", info: "Info" };
-var NO_SRC = ["overview", "capture", "ifaces", "jobs", "info"];
+    tcp: "TCP / HTTP", tls: "TLS", connections: "Connections & talkers", ifaces: "Interfaces & routes", jobs: "Jobs & files", info: "Info" };
+var NO_SRC = ["overview", "connections", "ifaces", "jobs", "info"];
 function showView(v) {
     S.view = v;
     qa("#tabs button").forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-view") === v); });
@@ -218,7 +218,6 @@ function refreshDevice() {
         renderDnsRes(sec);
         renderTools(sec);
         buildSources();
-        buildCaptureIfaces();
         renderIfaces();
         $("hostInfo").textContent = (S.dev.hostname || "") + (S.dev.version ? "  \u00b7  " + S.dev.version : "");
         log("device data loaded" + (ovTxt ? "" : " (commands failed)"));
@@ -303,7 +302,7 @@ function renderDnsRes(sec) {
 }
 
 function renderTools(sec) {
-    var need = { ping: "Ping", traceroute: "Traceroute", dig: "DNS", curl: "HTTP", openssl: "TLS", tcpdump: "Capture", perl: "TCP test", rdexec: "route domains", ntpq: "NTP", tracepath: "PMTU", setsid: "jobs" };
+    var need = { ping: "Ping", traceroute: "Traceroute", dig: "DNS", curl: "HTTP", openssl: "TLS", perl: "TCP test", rdexec: "route domains", ntpq: "NTP", tracepath: "PMTU", setsid: "jobs" };
     var h = Object.keys(S.tools).map(function (t) {
         return badge(t + (need[t] ? " (" + need[t] + ")" : ""), S.tools[t] ? "ok" : (need[t] && t !== "chronyc" && t !== "ntpq" ? "warn" : ""));
     }).join(" ");
@@ -336,20 +335,6 @@ function srcHint() {
     else { t = "Source self IP " + s.addr + " on VLAN " + s.vlan + (s.rd ? ", route domain " + s.rd + " (commands run with rdexec " + s.rd + ")" : "") + ". The egress VLAN still follows the routing table."; }
     $("srcHint").textContent = t + " Targets accept host%RD.";
     ls("set", "netdiag.src", s.id);
-}
-
-function buildCaptureIfaces() {
-    var sel = $("x_iface"), cur = sel.value || "0.0";
-    var opts = [["0.0", "0.0 \u2013 all TMM interfaces / VLANs"]];
-    S.vlans.forEach(function (v) {
-        var n = v.partition === "Common" ? v.name : v.fullPath;
-        opts.push([n, "VLAN " + v.fullPath + (v.tag ? " (tag " + v.tag + ")" : "")]);
-    });
-    S.ifs.forEach(function (i) { if (/^\d+\.\d+$/.test(i.name)) { opts.push([i.name, "interface " + i.name + (i.enabled === false || i.disabled ? " (disabled)" : "")]); } });
-    var mg = S.links.filter(function (k) { return k.name === "mgmt" || k.name === "eth0"; })[0];
-    opts.push([mg ? mg.name : "eth0", (mg ? mg.name : "eth0") + " \u2013 management (host)"]);
-    sel.innerHTML = opts.map(function (o) { return "<option value=\"" + esc(o[0]) + "\">" + esc(o[1]) + "</option>"; }).join("");
-    sel.value = opts.some(function (o) { return o[0] === cur; }) ? cur : "0.0";
 }
 
 function renderIfaces() {
@@ -389,9 +374,29 @@ function showIf(which) {
 }
 
 /* ------------------------------------------------------------------ */
+/* connections: TMM connection table and top talkers                   */
+/* ------------------------------------------------------------------ */
+function loadConnections() {
+    $("c_out").textContent = "loading\u2026";
+    $("c_tables").innerHTML = "";
+    bash("export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin:$PATH\n" + L.CONN_CMD).then(function (t) {
+        var tt = L.topTalkers(L.parseConnections(t), 20);
+        $("c_out").textContent = t || "(no output)";
+        var readOk = /Sys::Connections/.test(t);
+        var note = !readOk ? "The connection table could not be read (see the raw output)."
+            : tt.records ? tt.records + " connection record(s)" : "No connections in the TMM connection table.";
+        var tables = tt.records ? "<h3>Top clients</h3>" +
+            table(["Client", "Connections"], tt.clients.map(function (x) { return [esc(x.key), x.count]; }), [1]) +
+            "<h3>Top conversations (client &gt; server)</h3>" +
+            table(["Client > server", "Connections"], tt.pairs.map(function (x) { return [esc(x.key), x.count]; }), [1]) : "";
+        $("c_tables").innerHTML = "<div class=\"note\">" + esc(note) + "</div>" + tables;
+    }, function (e) { $("c_out").textContent = "error: " + e.message; });
+}
+
+/* ------------------------------------------------------------------ */
 /* job runner                                                          */
 /* ------------------------------------------------------------------ */
-var POLL_MS = { latency: 1000, capture: 2000 };
+var POLL_MS = { latency: 1000 };
 
 function setRunning(tool, on) {
     qa("[data-run=\"" + tool + "\"]").forEach(function (b) { b.disabled = on; });
@@ -461,7 +466,6 @@ function finish(tool, rc, err) {
     setStatus(tool, lbl + " " + dur(Date.now() - j.t0));
     render(tool, j.out, true, rc);
     log(tool + ": job " + j.id + " finished (rc " + rc + ")");
-    if (tool === "capture") { captureDone(j.id); }
 }
 
 function stopJob(tool) {
@@ -587,29 +591,8 @@ var RUN = {
         var b = L.tlsCmd({ target: f.s_target, port: f.s_port, sni: f.s_sni, version: f.s_ver, alpn: f.s_alpn, starttls: f.s_starttls, timeout: f.s_timeout,
             scan: f.s_scan, status: f.s_ocsp, family: val("famSel") }, getSrc());
         startJob("tls", b, { target: f.s_target + ":" + b.port, summary: "tls " + f.s_target + ":" + b.port + (b.sni ? " sni " + b.sni : ""), form: f });
-    },
-    capture: function () {
-        var f = formOf(["x_iface", "x_noise", "x_host", "x_port", "x_proto", "x_filter", "x_count", "x_dur", "x_snap", "x_maxmb"]);
-        if (!f.x_filter) { f.x_filter = buildBpf(); }
-        var mgmtIf = /^(eth0|mgmt)$/.test(f.x_iface);
-        var b = L.tcpdumpCmd({ iface: f.x_iface, noise: mgmtIf ? "" : f.x_noise, filter: f.x_filter, count: f.x_count, duration: f.x_dur, snaplen: f.x_snap, maxMb: f.x_maxmb });
-        if (!b.filter && !window.confirm("No capture filter set. Capture ALL traffic on " + b.iface + " (max " + f.x_dur + " s / " + f.x_maxmb + " MB)?")) { return; }
-        S.capId = null; S.capSize = 0; capButtons(false);
-        $("capture-preview").textContent = "Waiting for packets\u2026";
-        startJob("capture", b, { target: b.iface, summary: "tcpdump -i " + b.iface + (b.filter ? " '" + b.filter + "'" : "") + " (" + f.x_dur + " s, " + f.x_maxmb + " MB)", form: f });
     }
 };
-
-function buildBpf() {
-    var parts = [], h = val("x_host"), p = val("x_port"), pr = val("x_proto");
-    if (h) {
-        if (!L.isIP(h)) { throw L.VErr("Host must be an IPv4 or IPv6 address."); }
-        parts.push("host " + h);
-    }
-    if (pr) { parts.push(L.oneOf(pr, ["tcp", "udp", "icmp", "icmp6", "arp"], "Protocol")); }
-    if (p) { parts.push("port " + L.int(p, 1, 65535, "Port")); }
-    return parts.join(" and ");
-}
 
 /* ------------------------------------------------------------------ */
 /* renderers                                                           */
@@ -959,80 +942,6 @@ RENDER.tls = function (out, done) {
     $("tls-res").innerHTML = h;
 };
 
-/* ---- capture ---- */
-var capPoll = 0;
-RENDER.capture = function (out, done) {
-    var st = {}, m;
-    if ((m = /(\d+) packets? captured/.exec(out))) { st.captured = parseInt(m[1], 10); }
-    if ((m = /(\d+) packets? received by filter/.exec(out))) { st.received = parseInt(m[1], 10); }
-    if ((m = /(\d+) packets? dropped by kernel/.exec(out))) { st.dropped = parseInt(m[1], 10); }
-    if ((m = /==PCAP (\d+)/.exec(out))) { S.capSize = parseInt(m[1], 10); }
-    var listening = /listening on (\S+)/.exec(out);
-    var j = S.jobs.capture, meta = (S.last.capture && S.last.capture.meta) || {};
-    $("capture-cards").innerHTML =
-        card("State", done ? "finished" : (listening ? "capturing" : "starting"), done ? "" : "ok") +
-        card("Interface", esc(listening ? listening[1].replace(/,$/, "") : (meta.target || ""))) +
-        card("Captured", st.captured === undefined ? (S.capPkts === undefined ? "\u2013" : S.capPkts) : st.captured) +
-        (st.dropped !== undefined ? card("Dropped by kernel", st.dropped, st.dropped ? "warn" : "") : "") +
-        card("File", S.capSize ? L.fmtBytes(S.capSize) : "\u2013") +
-        (j ? card("Elapsed", dur(Date.now() - j.t0)) : "");
-    var errs = String(out).split("\n").filter(function (l) { return /error|not enough|syntax|no such device|permission/i.test(l); });
-    $("capture-res").innerHTML = errs.length ? "<div class=\"err\">" + esc(errs.slice(0, 5).join("\n")) + "</div>" : "";
-    if (!done && j) {
-        capPoll++;
-        if (val("x_live") && capPoll % 2 === 0) { capturePreview(j.id); }
-        S.capId = j.id; capButtons(true, true);
-    }
-};
-function capturePreview(id) {
-    id = id || S.capId; if (!id) { return; }
-    bash(L.pcapPreviewScript(id, val("x_lines"), val("x_verbose"))).then(function (t) {
-        if (/==NOPCAP/.test(t)) { $("capture-preview").textContent = "No capture file (yet)."; return; }
-        var c = /==COUNT (\d+)/.exec(t), body = t.split("==LINES\n")[1] || "";
-        if (c) { S.capPkts = parseInt(c[1], 10); }
-        var pre = $("capture-preview"), atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
-        pre.textContent = (c ? "# " + c[1] + " packets in file, showing the last " + val("x_lines") + "\n" : "") + (body || "(no packets yet)");
-        if (atBottom) { pre.scrollTop = pre.scrollHeight; }
-    }, function (e) { $("capture-preview").textContent = "preview failed: " + e.message; });
-}
-function capButtons(on, running) {
-    $("x_dl").disabled = !on || !!running;
-    $("x_top").disabled = !on;
-    $("x_del").disabled = !on || !!running;
-}
-function captureDone(id) {
-    S.capId = id; capButtons(true, false);
-    capturePreview(id);
-}
-function captureDownload(id, size) {
-    id = id || S.capId; size = size || S.capSize;
-    if (!id) { return; }
-    var chunk = 1048576, n = Math.max(1, Math.ceil(size / chunk)), parts = [], i = 0;
-    var btn = $("x_dl"); var lbl = btn.textContent;
-    audit("capture-download", id, L.fmtBytes(size), id);
-    function next() {
-        btn.textContent = "Downloading " + (i + 1) + "/" + n + "\u2026";
-        return bash(L.pcapChunkScript(id, i, chunk)).then(function (b64) {
-            b64 = b64.replace(/\s+/g, "");
-            var bin = atob(b64), u = new Uint8Array(bin.length);
-            for (var k = 0; k < bin.length; k++) { u[k] = bin.charCodeAt(k); }
-            parts.push(u); i++;
-            if (u.length === chunk && i < 10000 && (i < n || !size)) { return next(); }
-            return null;
-        });
-    }
-    btn.disabled = true;
-    next().then(function () {
-        download("netdiag-" + id + ".pcap", new Blob(parts, { type: "application/vnd.tcpdump.pcap" }));
-        log("capture " + id + " downloaded (" + L.fmtBytes(parts.reduce(function (a, b) { return a + b.length; }, 0)) + ")");
-    }, function (e) { setErr("capture", "download failed: " + e.message); }).then(function () { btn.textContent = lbl; btn.disabled = false; });
-}
-function captureTop() {
-    if (!S.capId) { return; }
-    bash(L.pcapTopScript(S.capId)).then(function (t) {
-        showDialog("Top conversations \u2013 " + S.capId, t.trim() ? "packets  source > destination\n" + t : "no packets");
-    }, function (e) { setErr("capture", e.message); });
-}
 function deleteJob(id, cb) {
     audit("job-delete", id, "", id);
     return bash(L.jobDeleteScript(id)).then(function () { log("job " + id + " deleted"); if (cb) { cb(); } }, function (e) { alert("delete failed: " + e.message); });
@@ -1051,13 +960,12 @@ function loadJobs() {
             var running = j.rc === null;
             var st = running ? badge("running", "ok") : (j.rc === 0 ? badge("done", "") : badge("rc " + j.rc, j.rc === 130 ? "warn" : "bad"));
             var act = "<button class=\"small\" data-jv=\"" + idx + "\">Output</button> " +
-                (j.pcapBytes ? "<button class=\"small\" data-jd=\"" + idx + "\"" + (running ? " disabled" : "") + ">pcap</button> " : "") +
                 (running ? "<button class=\"small\" data-js=\"" + idx + "\">Stop</button> " : "") +
                 "<button class=\"small danger\" data-jx=\"" + idx + "\"" + (running ? " disabled" : "") + ">Delete</button>";
             return ["<span class=\"mono\">" + esc(j.id) + "</span>", esc(j.meta.tool || ""), esc(j.meta.summary || ""), fmtTime(j.meta.started || j.mtime), st,
-                L.fmtBytes(j.outBytes), j.pcapBytes ? L.fmtBytes(j.pcapBytes) : "", act];
+                L.fmtBytes(j.outBytes), act];
         });
-        $("jobsBody").innerHTML = table(["Job", "Tool", "Summary", "Started", "State", "Output", "pcap", ""], rows, [5, 6]) +
+        $("jobsBody").innerHTML = table(["Job", "Tool", "Summary", "Started", "State", "Output", ""], rows, [5]) +
             "<div class=\"note\">Free space on /shared: " + L.fmtBytes(r.freeBytes) + "</div>";
     }, function (e) { $("jobsBody").innerHTML = "<div class=\"err\">" + esc(e.message) + "</div>"; });
 }
@@ -1069,8 +977,6 @@ function jobsClick(ev) {
         bash(L.jobPollScript(j.id, Math.max(0, j.outBytes - 1048576), 1048576)).then(function (t) {
             var p = L.parsePoll(t); showDialog("Output \u2013 " + j.id + (j.outBytes > 1048576 ? " (last 1 MB)" : ""), cleanRaw(p.data) || "(empty)");
         });
-    } else if (b.hasAttribute("data-jd")) {
-        j = JOBS[+b.getAttribute("data-jd")]; S.capId = j.id; captureDownload(j.id, j.pcapBytes);
     } else if (b.hasAttribute("data-js")) {
         j = JOBS[+b.getAttribute("data-js")];
         var tool = Object.keys(S.jobs).filter(function (k) { return S.jobs[k].id === j.id; })[0];
@@ -1078,7 +984,7 @@ function jobsClick(ev) {
         else { bash(L.jobStopScript(j.id)).then(loadJobs); }
     } else if (b.hasAttribute("data-jx")) {
         j = JOBS[+b.getAttribute("data-jx")];
-        if (window.confirm("Delete job " + j.id + (j.pcapBytes ? " including its capture file" : "") + "?")) { deleteJob(j.id, loadJobs); }
+        if (window.confirm("Delete job " + j.id + "?")) { deleteJob(j.id, loadJobs); }
     }
 }
 function cleanFinished() {
@@ -1157,17 +1063,7 @@ function init() {
     qa("[data-show]").forEach(function (b) { b.onclick = function () { showIf(b.getAttribute("data-show")); }; });
     $("j_reload").onclick = loadJobs; $("j_clean").onclick = cleanFinished;
     $("jobsBody").addEventListener("click", jobsClick);
-    $("x_dl").onclick = function () { captureDownload(); };
-    $("x_top").onclick = captureTop;
-    $("x_del").onclick = function () {
-        if (S.capId && window.confirm("Delete capture job " + S.capId + " and its pcap file?")) {
-            deleteJob(S.capId, function () { S.capId = null; capButtons(false); $("capture-preview").textContent = "Deleted."; $("capture-cards").innerHTML = ""; });
-        }
-    };
-    $("x_refresh").onclick = function () { capturePreview(); };
-    ["x_host", "x_port", "x_proto"].forEach(function (k) {
-        $(k).addEventListener("change", function () { try { $("x_filter").value = buildBpf(); setErr("capture", ""); } catch (e) { setErr("capture", e.message); } });
-    });
+    $("c_load").onclick = loadConnections;
     window.addEventListener("resize", function () { if (S.view === "latency") { renderLatency(); } });
 
     pingModeUi(); latModeUi();

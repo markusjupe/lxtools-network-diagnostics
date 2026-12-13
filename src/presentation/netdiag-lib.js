@@ -18,7 +18,6 @@
 var L = {};
 L.VERSION = "1.0.0";
 L.JOBROOT = "/shared/tmp/netdiag";
-L.MAX_PCAP_MB_LIMIT = 200;
 
 /* ------------------------------------------------------------------ */
 /* quoting / encoding                                                  */
@@ -134,16 +133,6 @@ L.parsePorts = function (raw, maxCount) {
 L.iface = function (v, name) {
     var s = String(v || "").trim();
     if (!/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,63}$/.test(s)) { throw VErr((name || "Interface") + ": invalid name '" + s + "'."); }
-    return s;
-};
-
-L.bpf = function (v) {
-    var s = String(v || "").trim();
-    if (s.length > 512) { throw VErr("Filter is too long (max 512 characters)."); }
-    if (s && !/^[A-Za-z0-9 .:\/()!&|<>=\[\]_*+-]*$/.test(s)) {
-        throw VErr("Filter contains characters that are not allowed. Allowed: letters, digits, space and . : / ( ) ! & | < > = [ ] _ * + -");
-    }
-    if (s[0] === "-") { throw VErr("Filter must not start with '-'."); }
     return s;
 };
 
@@ -270,7 +259,7 @@ L.jobPollScript = function (id, offset, maxBytes) {
 };
 
 /* stop: signal INT to every non-shell process of the job session, so that
- * ping prints its summary and tcpdump flushes the pcap; hard kill after 5 s */
+ * ping prints its summary before it exits; hard kill after 5 s */
 L.jobStopScript = function (id) {
     id = L.jobId(id);
     var D = L.JOBROOT + "/" + id;
@@ -367,7 +356,7 @@ L.overviewScript = function () {
         "echo \"==RESOLV\"\n" +
         "grep -E '^(nameserver|search|domain|options)' /etc/resolv.conf 2>&1\n" +
         "echo \"==TOOLS\"\n" +
-        "for t in ping ping6 traceroute tracepath dig curl openssl tcpdump perl rdexec ntpq chronyc setsid timeout base64 tmsh; do " +
+        "for t in ping ping6 traceroute tracepath dig curl openssl perl rdexec ntpq chronyc setsid timeout base64 tmsh; do " +
         "if command -v $t >/dev/null 2>&1; then echo \"$t yes\"; else echo \"$t no\"; fi; done\n" +
         "echo \"==OPENSSL $(openssl version 2>&1 | head -1)\"\n" +
         "echo \"==CURL $(curl --version 2>&1 | head -1)\"\n" +
@@ -1087,65 +1076,40 @@ L.parseTls = function (txt) {
 };
 
 /* ------------------------------------------------------------------ */
-/* tool: packet capture (tcpdump)                                      */
+/* tool: connection table (tmsh show sys connection) and top talkers   */
 /* ------------------------------------------------------------------ */
-L.NOISE = ["", ":n", ":nn", ":nnn", ":nnnp"];
-/* o: {iface, noise, filter, count, duration, snaplen, maxMb} */
-L.tcpdumpCmd = function (o) {
-    var ifc = L.iface(o.iface || "0.0", "Capture interface");
-    var noise = L.oneOf(o.noise || "", L.NOISE, "Noise level");
-    var filter = L.bpf(o.filter);
-    var count = L.int(o.count, 1, 10000000, "Packet count", 10000);
-    var dur = L.int(o.duration, 1, 3600, "Duration (s)", 60);
-    var snap = L.int(o.snaplen, 0, 65535, "Snap length", 0);
-    var maxMb = L.int(o.maxMb, 1, L.MAX_PCAP_MB_LIMIT, "Max file size (MB)", 50);
-    var rd = (o.rd === "" || o.rd === undefined || o.rd === null) ? 0 : L.int(o.rd, 0, 65534, "Route domain");
-    var maxB = maxMb * 1048576;
-    var args = "-nn -U -i " + sq(ifc + noise) + " -s " + snap + " -c " + count + " -w \"$F\"" + (filter ? " " + sq(filter) : "");
-    var s =
-        "F=\"$1/capture.pcap\"\n" +
-        "FREE=$(df -Pk /shared | awk 'NR==2{print $4}')\n" +
-        "if [ \"${FREE:-0}\" -lt $(( " + maxMb + " * 1024 * 2 )) ]; then echo \"Not enough free space on /shared (${FREE} KB free, need 2x max file size)\"; exit 3; fi\n" +
-        "echo \"==CMD " + rdx(rd) + "timeout -s INT " + dur + " tcpdump " + args.replace(/"/g, "").replace(/\$F/, "capture.pcap") + "\"\n" +
-        "echo \"capture running: max " + dur + " s, max " + count + " packets, max " + maxMb + " MB\"\n" +
-        "SID=$(cat \"$1/pid\")\n" +
-        "( while [ ! -f \"$1/capdone\" ]; do sleep 1; s=$(stat -c %s \"$F\" 2>/dev/null || echo 0); " +
-        "if [ \"$s\" -gt " + maxB + " ]; then echo \"size limit reached ($s bytes) - stopping capture\"; " +
-        "for p in $(ps -e -o pid=,sid=,comm= | awk -v s=\"$SID\" '$2==s && $3==\"tcpdump\"{print $1}'); do kill -INT $p; done; break; fi; done ) &\n" +
-        "MON=$!\n" +
-        rdx(rd) + "timeout -s INT " + dur + " tcpdump " + args + "\n" +
-        "rc=$?\n" +
-        "touch \"$1/capdone\"; kill $MON 2>/dev/null\n" +
-        "[ -f \"$F\" ] && chmod 600 \"$F\"\n" +
-        "echo \"==PCAP $(stat -c %s \"$F\" 2>/dev/null || echo 0)\"\n" +
-        "[ $rc -eq 124 ] && rc=0\n" +
-        "exit $rc\n";
-    return { script: s, maxSeconds: dur + 60, iface: ifc + noise, filter: filter, maxMb: maxMb };
+L.CONN_CMD = "tmsh show sys connection 2>&1 | head -n 5000\n";
+
+/* Parses the tmsh stanza output: one "field value" pair per line, a new record starts at each
+ * cs-client-addr line. Only field names are read; unknown lines are ignored. */
+L.parseConnections = function (txt) {
+    var recs = [], cur = null;
+    String(txt || "").split("\n").forEach(function (l) {
+        var m = /^\s*([A-Za-z][A-Za-z0-9-]*)\s+(\S.*?)\s*$/.exec(l);
+        if (!m) { return; }
+        var k = m[1].toLowerCase();
+        if (k === "total") { return; }
+        if (k === "cs-client-addr" && (!cur || cur["cs-client-addr"] !== undefined)) { cur = {}; recs.push(cur); }
+        if (cur) { cur[k] = m[2]; }
+    });
+    return recs;
 };
 
-/* text preview of a running / finished capture */
-L.pcapPreviewScript = function (id, lines, verbose) {
-    id = L.jobId(id);
-    var n = L.int(lines, 10, 2000, "Lines", 200);
-    var F = L.JOBROOT + "/" + id + "/capture.pcap";
-    return HDR + "[ -f " + F + " ] || { echo '==NOPCAP'; exit 0; }\n" +
-        "echo \"==COUNT $(tcpdump -nn -r " + F + " 2>/dev/null | wc -l)\"\n" +
-        "echo \"==LINES\"\n" +
-        "tcpdump -nn " + (verbose ? "-v " : "") + "-tttt -r " + F + " 2>/dev/null | tail -n " + n + "\n";
-};
-/* top conversations from a pcap (by IP/port pairs) */
-L.pcapTopScript = function (id) {
-    id = L.jobId(id);
-    var F = L.JOBROOT + "/" + id + "/capture.pcap";
-    return HDR + "[ -f " + F + " ] || { echo '==NOPCAP'; exit 0; }\n" +
-        "tcpdump -nn -q -r " + F + " 2>/dev/null | awk '{ for(i=1;i<=NF;i++) if($i==\">\"){ s=$(i-1); d=$(i+1); sub(/:$/,\"\",d); k=s\" > \"d; c[k]++; break } } END { for(k in c) print c[k], k }' | sort -rn | head -n 25\n";
-};
-L.pcapChunkScript = function (id, idx, chunkSize) {
-    id = L.jobId(id);
-    idx = L.int(idx, 0, 100000, "chunk");
-    chunkSize = chunkSize || 1048576;
-    var F = L.JOBROOT + "/" + id + "/capture.pcap";
-    return HDR + "dd if=" + F + " bs=" + chunkSize + " skip=" + idx + " count=1 2>/dev/null | base64 | tr -d '\\n'\n";
+/* Top talkers: connections per client address, and per client > server pair.
+ * The server is ss-server-addr when tmsh reports it, otherwise cs-server-addr. */
+L.topTalkers = function (recs, n) {
+    var byClient = {}, byPair = {};
+    recs.forEach(function (r) {
+        var c = r["cs-client-addr"]; if (!c) { return; }
+        var srv = r["ss-server-addr"] || r["cs-server-addr"] || "";
+        byClient[c] = (byClient[c] || 0) + 1;
+        var pk = c + " > " + srv; byPair[pk] = (byPair[pk] || 0) + 1;
+    });
+    function top(o) {
+        return Object.keys(o).map(function (k) { return { key: k, count: o[k] }; })
+            .sort(function (a, b) { return b.count - a.count || (a.key < b.key ? -1 : 1); }).slice(0, n || 20);
+    }
+    return { records: recs.length, clients: top(byClient), pairs: top(byPair) };
 };
 
 /* ------------------------------------------------------------------ */

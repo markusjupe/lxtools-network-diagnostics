@@ -23,7 +23,7 @@ var MAX_LEN = 512;
 var BLOCK_NAME = "TMOS Network Diagnostics";
 var PRESENTATION = "https://localhost/iapps/TMOS-net-diag/index.html";
 var NOOP_PROCESSOR = "https://localhost/mgmt/shared/iapp/processors/noop";
-var TOOLS = ["overview", "quick", "ping", "pmtu", "latency", "traceroute", "dns", "tcp", "http", "tls", "capture", "capture-download", "job-delete", "other"];
+var TOOLS = ["overview", "quick", "ping", "pmtu", "latency", "traceroute", "dns", "tcp", "http", "tls", "job-delete", "other"];
 
 function NetDiagWorker() {
     this.state = { blockId: null, blockError: null };
