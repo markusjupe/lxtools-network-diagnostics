@@ -104,6 +104,11 @@
 
   .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:10px}
   .card{border:1px solid var(--line);background:#fbfbfa;padding:6px 8px}
+  /* latency: reserve the space the results and command use, so the page (and the
+     Applications LX frame that sizes to it) does not change height while a run starts or updates */
+  #latency-cmd.hidden{display:block !important;visibility:hidden;min-height:33px}
+  #latency-res{min-height:200px}
+  #latency-status{display:inline-block;min-height:18px;line-height:18px}
   .card .k{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
   .card .v{font-size:16px;font-weight:bold;font-variant-numeric:tabular-nums;word-break:break-all}
   .card .v small{font-size:11px;font-weight:normal;color:var(--muted)}
