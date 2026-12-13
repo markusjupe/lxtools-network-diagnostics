@@ -680,21 +680,43 @@ RENDER.latency = function (out, done) {
     if (r.err) { setErr("latency", r.err); }
     renderLatency();
 };
+/* in-place updates: the containers and card slots stay in the DOM, and an element is
+ * only rewritten when its HTML actually changed. Rebuilding the whole block on every
+ * poll (once a second) replaced nodes under the scroll position and made the page jump. */
+function setHtml(el, html) {
+    if (!el || el._last === html) { return; }
+    el._last = html;
+    el.innerHTML = html;
+}
+function setCards(el, list) {
+    while (el.children.length > list.length) { el.removeChild(el.lastChild); }
+    while (el.children.length < list.length) { el.appendChild(document.createElement("div")); }
+    list.forEach(function (html, i) {
+        var d = el.children[i];
+        if (d._last === html) { return; }
+        d._last = html;
+        var tmp = document.createElement("div");
+        tmp.innerHTML = html;
+        d.className = tmp.firstChild.className;
+        d.innerHTML = tmp.firstChild.innerHTML;
+    });
+}
 function renderLatency() {
     var series = S.latSeries || [];
     var st = L.stats(series);
     var lv = function (x, w, b) { return x === undefined ? "" : (x >= b ? "bad" : (x >= w ? "warn" : "ok")); };
-    $("latency-cards").innerHTML =
-        card("Probes", st.received + "/" + st.sent) +
-        card("Loss", L.r2(st.lossPct, 2), lv(st.lossPct, 0.5, 2), "%") +
-        card("min", ms(st.min), "", "ms") +
-        card("avg", ms(st.avg), "", "ms") +
-        card("p95", ms(st.p95), "", "ms") +
-        card("max", ms(st.max), "", "ms") +
-        card("Jitter (IPDV)", ms(st.jitter), lv(st.jitter, 10, 30), "ms") +
-        card("Jitter RFC 3550", ms(st.jitterRfc3550), "", "ms") +
-        card("Std dev", ms(st.stddev), "", "ms") +
-        card("MOS (est.)", st.mos ? L.r2(st.mos, 2) : "\u2013", st.mos ? (st.mos >= 4 ? "ok" : (st.mos >= 3.6 ? "warn" : "bad")) : "");
+    setCards($("latency-cards"), [
+        card("Probes", st.received + "/" + st.sent),
+        card("Loss", L.r2(st.lossPct, 2), lv(st.lossPct, 0.5, 2), "%"),
+        card("min", ms(st.min), "", "ms"),
+        card("avg", ms(st.avg), "", "ms"),
+        card("p95", ms(st.p95), "", "ms"),
+        card("max", ms(st.max), "", "ms"),
+        card("Jitter (IPDV)", ms(st.jitter), lv(st.jitter, 10, 30), "ms"),
+        card("Jitter RFC 3550", ms(st.jitterRfc3550), "", "ms"),
+        card("Std dev", ms(st.stddev), "", "ms"),
+        card("MOS (est.)", st.mos ? L.r2(st.mos, 2) : "\u2013", st.mos ? (st.mos >= 4 ? "ok" : (st.mos >= 3.6 ? "warn" : "bad")) : "")
+    ]);
     var h = "";
     if (st.received) {
         h = "<h3>Percentiles</h3>" + table(["p50", "p90", "p95", "p99", "max IPDV", "longest loss burst"],
@@ -702,7 +724,7 @@ function renderLatency() {
         var errs = series.filter(function (x) { return x.err; }).slice(-5);
         if (errs.length) { h += "<div class=\"note\">Last TCP errors: " + errs.map(function (x) { return "#" + x.seq + " " + esc(x.state) + " " + esc(x.err); }).join(" \u00b7 ") + "</div>"; }
     }
-    $("latency-res").innerHTML = h;
+    setHtml($("latency-res"), h);
     drawLatChart(series, st);
     drawHist(series);
 }
