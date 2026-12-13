@@ -147,8 +147,8 @@ function login() {
 /* views                                                               */
 /* ------------------------------------------------------------------ */
 var VIEW_LABEL = { overview: "Overview", quick: "Quick check", ping: "Ping / MTU", latency: "Latency & Jitter", trace: "Traceroute", dns: "DNS",
-    tcp: "TCP / HTTP", tls: "TLS", connections: "Connections & talkers", ifaces: "Interfaces & routes", jobs: "Jobs & files", info: "Info" };
-var NO_SRC = ["overview", "connections", "ifaces", "jobs", "info"];
+    tcp: "TCP / HTTP", tls: "TLS", ifaces: "Interfaces & routes", jobs: "Jobs & files", info: "Info" };
+var NO_SRC = ["overview", "ifaces", "jobs", "info"];
 function showView(v) {
     S.view = v;
     qa("#tabs button").forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-view") === v); });
@@ -373,115 +373,6 @@ function showIf(which) {
         function (e) { $("if-out").textContent = "error: " + e.message; });
 }
 
-/* ------------------------------------------------------------------ */
-/* connections: TMM connection table and top talkers                   */
-/* ------------------------------------------------------------------ */
-function renderConnMap(recs) {
-    var box = $("c_map");
-    box.innerHTML = "";
-    if (!recs.length) { box.innerHTML = "<span class=\"muted\">No connection records to map.</span>"; return; }
-    var NS = "http://www.w3.org/2000/svg", W = 900, H = 440, nodes = {}, list = [], edges = {}, elist = [];
-    function node(a) {
-        if (!nodes[a]) {
-            nodes[a] = { id: a, out: 0, inn: 0, x: W / 2 + (Math.random() - 0.5) * W * 0.5, y: H / 2 + (Math.random() - 0.5) * H * 0.5, vx: 0, vy: 0 };
-            list.push(nodes[a]);
-        }
-        return nodes[a];
-    }
-    recs.forEach(function (r) {
-        if (!r.client || !r.server) { return; }
-        var c = node(r.client), s = node(r.server);
-        c.out++; s.inn++;
-        var k = r.client + ">" + r.server;
-        if (!edges[k]) { edges[k] = { a: c, b: s, n: 0, protos: {} }; elist.push(edges[k]); }
-        edges[k].n += r.count || 1; edges[k].protos[r.proto] = true;
-    });
-    var svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("width", "100%"); svg.setAttribute("height", H);
-    svg.style.background = "#fbfaf7"; svg.style.border = "1px solid #ddd"; svg.style.userSelect = "none";
-    box.appendChild(svg);
-    function el(tag, attrs, parent) {
-        var e = document.createElementNS(NS, tag);
-        Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
-        (parent || svg).appendChild(e); return e;
-    }
-    var lines = elist.map(function (e) {
-        var ln = el("line", { stroke: "#8a96ab", "stroke-width": Math.min(8, 1 + e.n / 3), "stroke-opacity": 0.8 });
-        el("title", {}, ln).textContent = e.a.id + " > " + e.b.id + " \u2013 " + e.n + " record(s), " + Object.keys(e.protos).join(", ");
-        return ln;
-    });
-    list.forEach(function (n) {
-        var deg = n.out + n.inn, rad = 6 + Math.min(12, deg * 1.5);
-        n.el = el("g", { cursor: "grab" });
-        var fill = n.out && n.inn ? "#e0a800" : (n.out ? "#3366cc" : "#2e9e5b");
-        el("circle", { r: rad, fill: fill, stroke: "#fff", "stroke-width": 1.5 }, n.el);
-        el("text", { "font-size": 11, "font-family": "Verdana, sans-serif", fill: "#222", "text-anchor": "middle", y: -(rad + 4) }, n.el).textContent = n.id;
-        el("title", {}, n.el).textContent = n.id + " \u2013 " + n.out + " as client, " + n.inn + " as server";
-        n.el.addEventListener("mousedown", function (ev) { drag = n; ev.preventDefault(); kick(); });
-    });
-    var running = false, frames = 0, drag = null;
-    function step() {
-        var i, j, a, b, dx, dy, d2, d, f;
-        for (i = 0; i < list.length; i++) {
-            for (j = i + 1; j < list.length; j++) {
-                a = list[i]; b = list[j];
-                dx = a.x - b.x; dy = a.y - b.y; d2 = Math.max(dx * dx + dy * dy, 64); d = Math.sqrt(d2); f = 2600 / d2;
-                a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
-            }
-        }
-        elist.forEach(function (e) {
-            dx = e.b.x - e.a.x; dy = e.b.y - e.a.y; d = Math.max(Math.sqrt(dx * dx + dy * dy), 1); f = (d - 130) * 0.02;
-            e.a.vx += dx / d * f; e.a.vy += dy / d * f; e.b.vx -= dx / d * f; e.b.vy -= dy / d * f;
-        });
-        list.forEach(function (n) {
-            n.vx += (W / 2 - n.x) * 0.002; n.vy += (H / 2 - n.y) * 0.002;
-            n.vx *= 0.82; n.vy *= 0.82;
-            if (n !== drag) {
-                n.x = Math.min(W - 40, Math.max(40, n.x + n.vx)); n.y = Math.min(H - 24, Math.max(24, n.y + n.vy));
-            }
-        });
-    }
-    function draw() {
-        elist.forEach(function (e, i) {
-            lines[i].setAttribute("x1", e.a.x); lines[i].setAttribute("y1", e.a.y);
-            lines[i].setAttribute("x2", e.b.x); lines[i].setAttribute("y2", e.b.y);
-        });
-        list.forEach(function (n) { n.el.setAttribute("transform", "translate(" + n.x.toFixed(1) + "," + n.y.toFixed(1) + ")"); });
-    }
-    function tick() {
-        step(); draw(); frames++;
-        if (frames < 400 || drag) { requestAnimationFrame(tick); } else { running = false; }
-    }
-    function kick() { frames = 0; if (!running) { running = true; requestAnimationFrame(tick); } }
-    function toSvg(ev) {
-        var r = svg.getBoundingClientRect();
-        return { x: (ev.clientX - r.left) * W / r.width, y: (ev.clientY - r.top) * H / r.height };
-    }
-    svg.addEventListener("mousemove", function (ev) {
-        if (!drag) { return; }
-        var p = toSvg(ev); drag.x = p.x; drag.y = p.y; drag.vx = 0; drag.vy = 0; kick();
-    });
-    svg.addEventListener("mouseup", function () { drag = null; kick(); });
-    svg.addEventListener("mouseleave", function () { drag = null; });
-    draw(); kick();
-}
-function loadConnections() {
-    $("c_out").textContent = "loading\u2026";
-    $("c_tables").innerHTML = "";
-    bash("export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin:$PATH\n" + L.CONN_CMD).then(function (t) {
-        var recs = L.parseConnections(t), tt = L.topTalkers(recs, 20);
-        $("c_out").textContent = t || "(no output)";
-        var readOk = /Sys::Connections/.test(t);
-        var note = !readOk ? "The connection table could not be read (see the raw output)."
-            : tt.records ? tt.records + " connection record(s)" : "No connections in the TMM connection table.";
-        var tables = tt.records ? "<h3>Top clients</h3>" +
-            table(["Client", "Connections"], tt.clients.map(function (x) { return [esc(x.key), x.count]; }), [1]) +
-            "<h3>Top conversations (client &gt; server)</h3>" +
-            table(["Client > server", "Connections"], tt.pairs.map(function (x) { return [esc(x.key), x.count]; }), [1]) : "";
-        $("c_tables").innerHTML = "<div class=\"note\">" + esc(note) + "</div>" + tables;
-        renderConnMap(recs);
-    }, function (e) { $("c_out").textContent = "error: " + e.message; });
-}
 /* ------------------------------------------------------------------ */
 /* job runner                                                          */
 /* ------------------------------------------------------------------ */
@@ -1152,7 +1043,6 @@ function init() {
     qa("[data-show]").forEach(function (b) { b.onclick = function () { showIf(b.getAttribute("data-show")); }; });
     $("j_reload").onclick = loadJobs; $("j_clean").onclick = cleanFinished;
     $("jobsBody").addEventListener("click", jobsClick);
-    $("c_load").onclick = loadConnections;
     window.addEventListener("resize", function () { if (S.view === "latency") { renderLatency(); } });
 
     pingModeUi(); latModeUi();

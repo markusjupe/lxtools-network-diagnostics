@@ -20,7 +20,7 @@ Vendor: Community (not an F5 product)
 Network diagnostics UI for F5 BIG-IP: ping, latency & jitter, path MTU,
 traceroute (ICMP/UDP/TCP), DNS (dig, resolver comparison), TCP port test,
 HTTP(S) timing (curl), TLS / certificate check (openssl s_client),
-connection table and top talkers (tmsh show sys connection) and NTP sync status,
+NTP sync status,
 with selectable source self IP / interface and route domain.
 Commands run via /mgmt/tm/util/bash with the caller's own session.
 Authored by Markus Jupe. For lab / debug use only.

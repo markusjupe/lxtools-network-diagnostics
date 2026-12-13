@@ -164,7 +164,6 @@
   <button data-view="dns">DNS</button>
   <button data-view="tcp">TCP / HTTP</button>
   <button data-view="tls">TLS</button>
-  <button data-view="connections">Connections &amp; talkers</button>
   <button data-view="ifaces">Interfaces &amp; routes</button>
   <button data-view="jobs">Jobs &amp; files</button>
   <button data-view="info" class="right">Info</button>
@@ -390,19 +389,6 @@
   </div>
 </div>
 
-<!-- ============================ CONNECTIONS ============================ -->
-<div class="view hidden" id="v-connections">
-  <div class="panel"><h2>Connection table (TMM) and top talkers <span class="r"><button class="small" id="c_load">Load connection table</button></span></h2><div class="body">
-    <div class="note">Runs <span class="mono">tmsh show sys connection</span> on the BIG-IP (up to 5000 lines). Top talkers are counted from the records by client address and by client &gt; server. Check the first record against the raw output if the counts look wrong.</div>
-    <div id="c_tables"></div>
-  </div></div>
-  <div class="panel"><h2>Endpoints and talkers (map)</h2><div class="body">
-    <div id="c_map"><span class="muted">Load the connection table to draw the map.</span></div>
-    <div class="note">Drag a node to move it; the layout settles on its own. Blue = client only, green = server only, amber = both. Line width = number of records between the two endpoints.</div>
-  </div></div>
-  <div class="panel"><h2>Raw output</h2><div class="body"><pre id="c_out" style="max-height:520px">Press &quot;Load connection table&quot;.</pre></div></div>
-</div>
-
 <!-- ============================ INTERFACES ============================ -->
 <div class="view hidden" id="v-ifaces">
   <div class="panel"><h2>Self IPs (TMM)</h2><div class="body" id="if-self"><span class="muted">Loading&#x2026;</span></div></div>
@@ -425,7 +411,7 @@
 <!-- ============================ INFO ============================ -->
 <div class="view hidden" id="v-info">
   <div class="panel"><h2>About</h2><div class="body infopanel">
-    <p><b>TMOS Network Diagnostics</b> <span id="infoVer"></span> &#x2013; ping, latency &amp; jitter, path MTU, traceroute, DNS, TCP port test, HTTP(S) timing, TLS / certificates, connection table and top talkers, and NTP status directly on the BIG-IP, with selectable source interface / self IP and route domain.</p>
+    <p><b>TMOS Network Diagnostics</b> <span id="infoVer"></span> &#x2013; ping, latency &amp; jitter, path MTU, traceroute, DNS, TCP port test, HTTP(S) timing, TLS / certificates and NTP status directly on the BIG-IP, with selectable source interface / self IP and route domain.</p>
     <p><b>For lab / debug use only.</b> Community tool &#x2013; not an F5 product and not supported by F5. Authored by <b>Markus Jupe</b>.</p>
     <p><b>How it works:</b> the page runs the diagnostic commands through iControl REST <span class="mono">/mgmt/tm/util/bash</span> with your existing GUI session. All commands therefore run with the rights of your BIG-IP role (Administrator required). The extension itself has no extra privileges; the worker only registers the Applications LX entry and writes audit entries to <span class="mono">/var/log/restnoded/restnoded.log</span>.</p>
     <p><b>Input validation:</b> every field is checked against a strict whitelist before a command is built; values are single-quoted, and the script is transferred base64-encoded. Click on the dark command box in each result to see exactly what was executed.</p>

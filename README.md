@@ -13,7 +13,6 @@ Authored by Markus Jupe. **For lab / debug use only**. This is a community tool.
 | DNS | dig with type, TCP, DNSSEC (DO/AD), +trace, NSID; compare up to 8 resolvers | `dig` |
 | TCP / HTTP | TCP port test (open / closed / filtered, banner); HTTP(S) timing waterfall (DNS, TCP, TLS, TTFB, transfer), `--resolve` to test a VIP / pool member, proxy | `perl`, `curl` |
 | TLS | s_client handshake, SNI, ALPN, STARTTLS, OCSP stapling, version scan TLS 1.0–1.3, chain, cert expiry, hostname check | `openssl` |
-| Connections & talkers | TMM connection table (`tmsh show sys connection`), top clients and client > server conversations, raw output | `tmsh` |
 | Interfaces & routes | self IPs, VLANs, route domains, Linux interfaces, host/TMM routes, ARP/NDP, interface stats | `ip`, `tmsh` |
 | Jobs & files | background jobs and their output under `/shared/tmp/netdiag` | |
 
