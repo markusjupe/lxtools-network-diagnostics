@@ -425,7 +425,7 @@ L.ntpVerdict = function (sec, configuredServers) {
     var peers = L.parseNtpq(sec.NTPQ ? sec.NTPQ.lines : []);
     var rv = L.parseNtpRv(sec.NTPRV ? sec.NTPRV.lines.join(" ") : "");
     var ch = L.parseChrony(sec.CHRONY ? sec.CHRONY.lines : [], sec.CHRONYSRC ? sec.CHRONYSRC.lines : []);
-    var v = { daemon: "none", synced: false, level: "bad", text: "", offsetMs: null, jitterMs: null, stratum: null, peer: null, peers: peers, rv: rv, chrony: ch, notes: [] };
+    var v = { daemon: "none", synced: false, synchronizing: false, level: "bad", text: "", offsetMs: null, jitterMs: null, stratum: null, peer: null, peers: peers, rv: rv, chrony: ch, notes: [] };
     var sys = null;
     peers.forEach(function (p) { if (p.tally === "*" || p.tally === "o") { sys = p; } });
     if (peers.length || rv.leap || rv.sync) {
@@ -437,8 +437,17 @@ L.ntpVerdict = function (sec, configuredServers) {
         var leapOk = !rv.leap || rv.leap !== "leap_alarm";
         var syncOk = rv.sync ? rv.sync !== "sync_unspec" : !!sys;
         v.synced = !!(sys && leapOk && syncOk && (v.stratum === null || v.stratum < 16));
+        /* a system peer is selected but ntpd has not finished its first clock update yet (leap_alarm, frequency not set) */
+        v.synchronizing = !!sys && !v.synced && (v.stratum === null || v.stratum < 16);
         if (!sys) { v.notes.push("No system peer selected (no '*' in ntpq -pn)."); }
-        if (rv.leap === "leap_alarm") { v.notes.push("ntpd reports leap_alarm (clock not synchronized)."); }
+        if (!sys && peers.some(function (p) { return p.reach !== "377"; })) {
+            v.notes.push("Peers answer but none is selected yet. ntpd selects a peer only after several answered polls (reach 377 = last 8 polls answered), so this is normal for a few minutes after the daemon starts.");
+        }
+        if (sys && v.synchronizing) { v.notes.push("System peer " + sys.remote + " is selected; ntpd has not completed its first clock update yet (leap_alarm)."); }
+        peers.forEach(function (p) {
+            if (p.refid === ".LOCL.") { v.notes.push(p.remote + " reports refid .LOCL. (a free-running local clock), not a real time reference."); }
+        });
+        if (rv.leap === "leap_alarm" && !v.synchronizing) { v.notes.push("ntpd reports leap_alarm (clock not synchronized)."); }
     } else if (ch.tracking["Leap status"] || ch.sources.length) {
         v.daemon = "chronyd";
         var src = null;
@@ -460,6 +469,8 @@ L.ntpVerdict = function (sec, configuredServers) {
         else if (off > 100) { v.level = "warn"; v.text = "synchronized, offset " + fmtMs(v.offsetMs); }
         else { v.level = "ok"; v.text = "synchronized (offset " + fmtMs(v.offsetMs) + ", stratum " + v.stratum + ")"; }
         if (v.peer && v.peer.reach && v.peer.reach !== "377") { v.notes.push("Reach of the system peer is " + v.peer.reach + " (377 = last 8 polls answered)."); if (v.level === "ok") { v.level = "warn"; } }
+    } else if (v.synchronizing) {
+        v.level = "warn"; v.text = "synchronizing";
     } else {
         v.level = "bad"; v.text = v.daemon === "none" ? "unknown" : "NOT synchronized";
     }

@@ -147,8 +147,8 @@ function login() {
 /* views                                                               */
 /* ------------------------------------------------------------------ */
 var VIEW_LABEL = { overview: "Overview", quick: "Quick check", ping: "Ping / MTU", latency: "Latency & Jitter", trace: "Traceroute", dns: "DNS",
-    tcp: "TCP / HTTP", tls: "TLS", ifaces: "Interfaces & routes", jobs: "Jobs & files", info: "Info" };
-var NO_SRC = ["overview", "ifaces", "jobs", "info"];
+    tcp: "TCP / HTTP", tls: "TLS", ifaces: "Interfaces & routes", ntp: "Time synchronization (NTP)", jobs: "Jobs & files", info: "Info" };
+var NO_SRC = ["overview", "ifaces", "ntp", "jobs", "info"];
 function showView(v) {
     S.view = v;
     qa("#tabs button").forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-view") === v); });
@@ -237,9 +237,9 @@ function parseVersion(v) {
 function renderNtp(sec) {
     var v = L.ntpVerdict(sec, S.ntp.servers || []);
     S.ntpVerdict = v;
-    $("ntpBadge").innerHTML = badge(v.synced ? "synchronized" : (v.daemon === "none" ? "unknown" : "not synchronized"), v.level);
+    $("ntpBadge").innerHTML = badge(v.synced ? "synchronized" : (v.synchronizing ? "synchronizing" : (v.daemon === "none" ? "unknown" : "not synchronized")), v.level);
     var h = "<div class=\"cards\">" +
-        card("Status", v.synced ? "synced" : "NOT synced", v.level) +
+        card("Status", v.synced ? "synced" : (v.synchronizing ? "synchronizing" : "NOT synced"), v.level) +
         card("Daemon", esc(v.daemon)) +
         card("Stratum", v.stratum === null || v.stratum === undefined ? "\u2013" : v.stratum) +
         card("Offset", ms(v.offsetMs, 3), Math.abs(v.offsetMs || 0) > 100 ? "warn" : "", "ms") +

@@ -165,6 +165,7 @@
   <button data-view="tcp">TCP / HTTP</button>
   <button data-view="tls">TLS</button>
   <button data-view="ifaces">Interfaces &amp; routes</button>
+  <button data-view="ntp">Time sync</button>
   <button data-view="jobs">Jobs &amp; files</button>
   <button data-view="info" class="right">Info</button>
 </div>
@@ -179,11 +180,7 @@
 
 <!-- ============================ OVERVIEW ============================ -->
 <div class="view" id="v-overview">
-  <div class="grid2">
-    <div class="panel"><h2>Time synchronization (NTP) <span class="r" id="ntpBadge"></span></h2><div class="body" id="ntpBody">
-      <span class="muted">Loading&#x2026;</span></div></div>
-    <div class="panel"><h2>Device</h2><div class="body" id="devBody"><span class="muted">Loading&#x2026;</span></div></div>
-  </div>
+  <div class="panel"><h2>Device</h2><div class="body" id="devBody"><span class="muted">Loading&#x2026;</span></div></div>
   <div class="grid2">
     <div class="panel"><h2>DNS resolvers</h2><div class="body" id="dnsResBody"><span class="muted">Loading&#x2026;</span></div></div>
     <div class="panel"><h2>Tools on this device</h2><div class="body" id="toolsBody"><span class="muted">Loading&#x2026;</span></div></div>
@@ -399,6 +396,12 @@
   <div class="panel"><h2>Routes, ARP / NDP <span class="r"><button class="small" data-show="route">Host routes</button> <button class="small" data-show="tmmroute">TMM routes</button>
     <button class="small" data-show="arp">ARP (TMM)</button> <button class="small" data-show="ndp">NDP (TMM)</button> <button class="small" data-show="neigh">Host neighbors</button> <button class="small" data-show="ifstat">Interface stats</button></span></h2>
     <div class="body"><pre id="if-out">Select a view above.</pre></div></div>
+</div>
+
+<!-- ============================ TIME SYNC ============================ -->
+<div class="view hidden" id="v-ntp">
+  <div class="panel"><h2>Time synchronization (NTP) <span class="r" id="ntpBadge"></span></h2><div class="body" id="ntpBody">
+    <span class="muted">Loading&#x2026;</span></div></div>
 </div>
 
 <!-- ============================ JOBS ============================ -->
