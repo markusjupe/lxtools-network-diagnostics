@@ -1,9 +1,20 @@
 # LXTools Network Diagnostics (iApps LX)
 
-Network diagnostics UI for **F5 BIG-IP (TMOS)**, installed as an iApps LX RPM.
+Network diagnostics UI for **F5 BIG-IP (TMOS)**, installed as an iApps LX RPM. It runs ping, path MTU, latency and jitter, traceroute, DNS, TCP/HTTP and TLS checks, and NTP status directly on the BIG-IP.
+
+## About
+
+- **Name:** LXTools Network Diagnostics
+- **Subtitle:** Network diagnostics
+- **Package:** `lxtools-network-diagnostics` (iApps LX, `/var/config/rest/iapps/lxtools-network-diagnostics`)
+- **REST endpoint:** `/mgmt/shared/lxtools/network-diagnostics`
+- **Topics:** `lxtools`, `f5`, `big-ip`, `iapps-lx`, `net-diag`
+
 Authored by Markus Jupe. **For lab / debug use only.** This is a community tool. It is not an F5 product and F5 does not support it.
 
-Current release: **1.0.0-9** (see [Releases](https://github.com/markusjupe/lxtools-network-diagnostics/releases)).
+> **Disclaimer:** Independent community project. Not affiliated with, endorsed or supported by F5, Inc. BIG-IP®, TMOS®, iApps®, iRules® are trademarks of F5, Inc.
+
+Current release: **1.0.0-10** (see [Releases](https://github.com/markusjupe/lxtools-network-diagnostics/releases)).
 
 | Tab | What it does | Tool on the box |
 |---|---|---|
@@ -117,7 +128,7 @@ If the *Package Management LX* menu is missing: `touch /var/config/rest/iapps/en
 REST:
 
 ```bash
-F=lxtools-network-diagnostics-1.0.0-9.noarch.rpm; S=$(stat -c %s $F)
+F=lxtools-network-diagnostics-1.0.0-10.noarch.rpm; S=$(stat -c %s $F)
 curl -sku admin -H "Content-Type: application/octet-stream" -H "Content-Range: 0-$((S-1))/$S" \
      --data-binary @$F https://<bigip>/mgmt/shared/file-transfer/uploads/$F
 curl -sku admin -H "Content-Type: application/json" https://<bigip>/mgmt/shared/iapp/package-management-tasks \
@@ -131,7 +142,7 @@ Check the SHA-256 against the `.sha256` file on the release page before installi
 ```bash
 curl -sku admin -X DELETE https://<bigip>/mgmt/shared/lxtools/network-diagnostics      # removes the Applications LX entry
 curl -sku admin -H "Content-Type: application/json" https://<bigip>/mgmt/shared/iapp/package-management-tasks \
-     -d '{"operation":"UNINSTALL","packageName":"lxtools-network-diagnostics-1.0.0-9.noarch"}'
+     -d '{"operation":"UNINSTALL","packageName":"lxtools-network-diagnostics-1.0.0-10.noarch"}'
 rm -rf /shared/tmp/lxtools-network-diagnostics                                            # job files (bash)
 ```
 
