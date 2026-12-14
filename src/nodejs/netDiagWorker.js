@@ -1,8 +1,8 @@
 /*
- * LXTools Network Diagnostics - iControl LX worker (v1.0.0)
+ * TMOS Network Diagnostics - iControl LX worker (v1.0.0)
  * Authored by Markus Jupe - for lab / debug use only
  *
- * Endpoint: /mgmt/shared/lxtools/network-diagnostics
+ * Endpoint: /mgmt/shared/net-diag
  *   GET    -> package info and Applications LX registration status
  *   POST   -> audit entry {tool, target, detail, jobId}; written to the
  *             restnoded log (/var/log/restnoded/restnoded.log)
@@ -20,8 +20,8 @@
 
 var VERSION = "1.0.0";
 var MAX_LEN = 512;
-var BLOCK_NAME = "LXTools Network Diagnostics";
-var PRESENTATION = "https://localhost/iapps/lxtools-network-diagnostics/index.html";
+var BLOCK_NAME = "TMOS Network Diagnostics";
+var PRESENTATION = "https://localhost/iapps/TMOS-net-diag/index.html";
 var NOOP_PROCESSOR = "https://localhost/mgmt/shared/iapp/processors/noop";
 var TOOLS = ["overview", "quick", "ping", "pmtu", "latency", "traceroute", "dns", "tcp", "http", "tls", "job-delete", "other"];
 
@@ -29,7 +29,7 @@ function NetDiagWorker() {
     this.state = { blockId: null, blockError: null };
 }
 
-NetDiagWorker.prototype.WORKER_URI_PATH = "shared/lxtools/network-diagnostics";
+NetDiagWorker.prototype.WORKER_URI_PATH = "shared/net-diag";
 NetDiagWorker.prototype.isPublic = true;
 
 /* ---------------------------- helpers ---------------------------- */
@@ -62,7 +62,7 @@ NetDiagWorker.prototype.registerBlock = function () {
     return this.findBlocks().then(function (found) {
         if (found.length) {
             self.state.blockId = found[0].id;
-            self.logger.info("[lxtools-network-diagnostics] Applications LX entry exists: " + found[0].id);
+            self.logger.info("[net-diag] Applications LX entry exists: " + found[0].id);
             return null;
         }
         var block = {
@@ -76,17 +76,17 @@ NetDiagWorker.prototype.registerBlock = function () {
         return self.restRequestSender.sendPost(self.op(self.blocksUri(), block)).then(function (resp) {
             var b = resp.getBody() || {};
             self.state.blockId = b.id || null;
-            self.logger.info("[lxtools-network-diagnostics] Applications LX entry registered: " + self.state.blockId);
+            self.logger.info("[net-diag] Applications LX entry registered: " + self.state.blockId);
         });
     }).then(null, function (err) {
         self.state.blockError = String(err && err.message ? err.message : err);
-        self.logger.warning("[lxtools-network-diagnostics] could not register Applications LX entry: " + self.state.blockError);
+        self.logger.warning("[net-diag] could not register Applications LX entry: " + self.state.blockError);
     });
 };
 
 /* --------------------------- lifecycle --------------------------- */
 NetDiagWorker.prototype.onStart = function (success) {
-    this.logger.info("[lxtools-network-diagnostics] worker started, version " + VERSION);
+    this.logger.info("[net-diag] worker started, version " + VERSION);
     success();
 };
 
@@ -100,7 +100,7 @@ NetDiagWorker.prototype.onStartCompleted = function (success) {
 /* ---------------------------- handlers --------------------------- */
 NetDiagWorker.prototype.onGet = function (restOperation) {
     restOperation.setBody({
-        name: "lxtools-network-diagnostics",
+        name: "net-diag",
         version: VERSION,
         audit: true,
         applicationsLx: { blockId: this.state.blockId, error: this.state.blockError }
@@ -139,7 +139,7 @@ NetDiagWorker.prototype.onPost = function (restOperation) {
         jobId: /^[a-z0-9]{6,40}$/.test(String(body.jobId || "")) ? String(body.jobId) : ""
     };
 
-    this.logger.info("[lxtools-network-diagnostics][AUDIT] " + JSON.stringify(entry));
+    this.logger.info("[net-diag][AUDIT] " + JSON.stringify(entry));
     restOperation.setBody({ code: 200, logged: entry });
     this.completeRestOperation(restOperation);
 };
@@ -156,7 +156,7 @@ NetDiagWorker.prototype.onDelete = function (restOperation) {
         return chain.then(function () { return found.length; });
     }).then(function (n) {
         self.state.blockId = null;
-        self.logger.info("[lxtools-network-diagnostics] removed " + n + " Applications LX entr(y/ies)");
+        self.logger.info("[net-diag] removed " + n + " Applications LX entr(y/ies)");
         restOperation.setBody({ code: 200, removed: n });
         self.completeRestOperation(restOperation);
     }, function (err) {

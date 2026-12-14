@@ -1,20 +1,9 @@
-# LXTools Network Diagnostics (iApps LX)
+# TMOS Network Diagnostics (iApps LX)
 
-Network diagnostics UI for **F5 BIG-IP (TMOS)**, installed as an iApps LX RPM. It runs ping, path MTU, latency and jitter, traceroute, DNS, TCP/HTTP and TLS checks, and NTP status directly on the BIG-IP.
-
-## About
-
-- **Name:** LXTools Network Diagnostics
-- **Subtitle:** Network diagnostics
-- **Package:** `lxtools-network-diagnostics` (iApps LX, `/var/config/rest/iapps/lxtools-network-diagnostics`)
-- **REST endpoint:** `/mgmt/shared/lxtools/network-diagnostics`
-- **Topics:** `lxtools`, `f5`, `big-ip`, `iapps-lx`, `net-diag`
-
+Network diagnostics UI for **F5 BIG-IP (TMOS)**, installed as an iApps LX RPM.
 Authored by Markus Jupe. **For lab / debug use only.** This is a community tool. It is not an F5 product and F5 does not support it.
 
-> **Disclaimer:** Independent community project. Not affiliated with, endorsed or supported by F5, Inc. BIG-IP®, TMOS®, iApps®, iRules® are trademarks of F5, Inc.
-
-Current release: **1.0.0-10** (see [Releases](https://github.com/markusjupe/lxtools-network-diagnostics/releases)).
+Current release: **1.0.0-9** (see [Releases](https://github.com/markusjupe/TMOS-net-diag/releases)).
 
 | Tab | What it does | Tool on the box |
 |---|---|---|
@@ -28,7 +17,7 @@ Current release: **1.0.0-10** (see [Releases](https://github.com/markusjupe/lxto
 | TLS | s_client handshake, SNI, ALPN, STARTTLS, OCSP stapling, version scan TLS 1.0–1.3, chain, cert expiry, hostname check | `openssl` |
 | Interfaces & routes | self IPs, VLANs, route domains, Linux interfaces, host/TMM routes, ARP/NDP, neighbors, interface stats | `ip`, `tmsh` |
 | Time sync | NTP status from ntpd or chronyd: selected peer, reach, offset, stratum; "synchronizing" while the first clock update is pending | `ntpq`, `chronyc` |
-| Jobs & files | background jobs and their output under `/shared/tmp/lxtools-network-diagnostics` | |
+| Jobs & files | background jobs and their output under `/shared/tmp/netdiag` | |
 | Info | About, how the page runs commands, input validation | |
 
 **Source selection:** `auto` (routing table), the management IP, or any self IP. Route domains use `rdexec <rd>`, and targets also accept `host%RD`.
@@ -105,14 +94,14 @@ About the tool, how commands run on the device, and the input validation rules.
 ## How it works
 
 - The page runs every command via `POST /mgmt/tm/util/bash` with **the user's own GUI session**, so it needs the Administrator role with bash access. The package grants no extra privileges.
-- The worker (`/mgmt/shared/lxtools/network-diagnostics`) runs no commands. It only registers the Applications LX entry and writes audit lines (`[lxtools-network-diagnostics][AUDIT]`) to `/var/log/restnoded/restnoded.log`.
+- The worker (`/mgmt/shared/net-diag`) runs no commands. It only registers the Applications LX entry and writes audit lines (`[net-diag][AUDIT]`) to `/var/log/restnoded/restnoded.log`.
 - Every input passes a strict whitelist check. Values are single-quoted, and the script is sent base64-encoded, so no shell interpolation of user input is possible.
 - Long-running tests run as detached jobs with a watchdog and SIGINT stop. Jobs survive a page reload and are deleted after 24 h.
 
 ## Build
 
 ```bash
-./build.sh            # runs syntax + unit + worker tests, builds build/lxtools-network-diagnostics-<ver>-<release>.noarch.rpm
+./build.sh            # runs syntax + unit + worker tests, builds build/TMOS-net-diag-<ver>-<release>.noarch.rpm
 RELEASE=10 ./build.sh # different release number
 ```
 
@@ -122,13 +111,13 @@ On the BIG-IP, `rpmbuild` may find its database read-only. Use a separate home w
 
 ## Install
 
-GUI: **iApps › Package Management LX › Import**. Then open **iApps › Application Services › Applications LX › LXTools Network Diagnostics**, or go straight to `https://<bigip>/iapps/lxtools-network-diagnostics/index.html`.
+GUI: **iApps › Package Management LX › Import**. Then open **iApps › Application Services › Applications LX › TMOS Network Diagnostics**, or go straight to `https://<bigip>/iapps/TMOS-net-diag/index.html`.
 If the *Package Management LX* menu is missing: `touch /var/config/rest/iapps/enable` (bash).
 
 REST:
 
 ```bash
-F=lxtools-network-diagnostics-1.0.0-10.noarch.rpm; S=$(stat -c %s $F)
+F=TMOS-net-diag-1.0.0-9.noarch.rpm; S=$(stat -c %s $F)
 curl -sku admin -H "Content-Type: application/octet-stream" -H "Content-Range: 0-$((S-1))/$S" \
      --data-binary @$F https://<bigip>/mgmt/shared/file-transfer/uploads/$F
 curl -sku admin -H "Content-Type: application/json" https://<bigip>/mgmt/shared/iapp/package-management-tasks \
@@ -140,10 +129,10 @@ Check the SHA-256 against the `.sha256` file on the release page before installi
 ## Uninstall
 
 ```bash
-curl -sku admin -X DELETE https://<bigip>/mgmt/shared/lxtools/network-diagnostics      # removes the Applications LX entry
+curl -sku admin -X DELETE https://<bigip>/mgmt/shared/net-diag      # removes the Applications LX entry
 curl -sku admin -H "Content-Type: application/json" https://<bigip>/mgmt/shared/iapp/package-management-tasks \
-     -d '{"operation":"UNINSTALL","packageName":"lxtools-network-diagnostics-1.0.0-10.noarch"}'
-rm -rf /shared/tmp/lxtools-network-diagnostics                                            # job files (bash)
+     -d '{"operation":"UNINSTALL","packageName":"TMOS-net-diag-1.0.0-9.noarch"}'
+rm -rf /shared/tmp/netdiag                                            # job files (bash)
 ```
 
 ## Tests (off-box)

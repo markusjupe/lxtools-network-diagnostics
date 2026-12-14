@@ -1,11 +1,11 @@
 /*
- * LXTools Network Diagnostics - UI controller
+ * TMOS Network Diagnostics - UI controller
  * Authored by Markus Jupe - for lab / debug use only
  *
  * Talks to iControl REST with the caller's GUI session:
  *   /mgmt/tm/util/bash        runs the scripts built by NetDiagLib
  *   /mgmt/tm/net/*, /sys/*    device data (self IPs, VLANs, NTP, DNS ...)
- *   /mgmt/shared/lxtools/network-diagnostics     version + audit log entries
+ *   /mgmt/shared/net-diag     version + audit log entries
  */
 (function () {
 "use strict";
@@ -15,7 +15,7 @@ var L = window.NetDiagLib;
 /* state                                                               */
 /* ------------------------------------------------------------------ */
 var S = {
-    token: ss("get", "lxtools-network-diagnostics.token") || "",
+    token: ss("get", "netdiag.token") || "",
     sources: [], selfs: [], vlans: [], rds: [], links: [], addrs: [], ifs: [],
     sysDns: { nameServers: [], search: [] }, ntp: { servers: [] },
     jobs: {},      /* tool -> {id, off, out, t0, meta, timer, fails} */
@@ -104,7 +104,7 @@ function bash(script) {
     });
 }
 function audit(tool, target, detail, jobId) {
-    api("POST", "/shared/lxtools/network-diagnostics", { tool: AUDIT_NAME[tool] || tool, target: target || "", detail: detail || "", jobId: jobId || "" }).then(null, function () { /* optional */ });
+    api("POST", "/shared/net-diag", { tool: AUDIT_NAME[tool] || tool, target: target || "", detail: detail || "", jobId: jobId || "" }).then(null, function () { /* optional */ });
 }
 
 function showBanner(html) { var b = $("sessBanner"); b.innerHTML = html; b.classList.remove("hidden"); }
@@ -118,7 +118,7 @@ function sessionOk() {
 }
 function sessionLost() {
     sessState = "lost";
-    S.token = ""; ss("del", "lxtools-network-diagnostics.token");
+    S.token = ""; ss("del", "netdiag.token");
     var c = $("connBadge"); c.textContent = "no REST session"; c.classList.add("bad");
     showBanner("The GUI session is not accepted by iControl REST (expired, or the page was opened outside the BIG-IP GUI). " +
         "Log in again in the Configuration utility and reload, or request a token here: " +
@@ -135,7 +135,7 @@ function login() {
         body: JSON.stringify({ username: u, password: p, loginProviderName: "tmos" }) }).then(function (r) {
         return r.json().then(function (j) {
             if (!r.ok || !j.token || !j.token.token) { throw new Error(j.message || ("HTTP " + r.status)); }
-            S.token = j.token.token; ss("set", "lxtools-network-diagnostics.token", S.token);
+            S.token = j.token.token; ss("set", "netdiag.token", S.token);
             $("lgPass").value = "";
             sessState = null; sessionOk(); log("token obtained for user " + u);
             refreshDevice(); resumeJobs();
@@ -190,7 +190,7 @@ function refreshDevice() {
         soft(api("GET", "/tm/sys/global-settings")),
         soft(api("GET", "/tm/sys/version")),
         soft(api("GET", "/tm/net/interface")),
-        soft(api("GET", "/shared/lxtools/network-diagnostics")),
+        soft(api("GET", "/shared/net-diag")),
         clock
     ]).then(function (r) {
         var ovTxt = typeof r[0] === "string" ? r[0] : "";
@@ -205,7 +205,8 @@ function refreshDevice() {
         S.addrs = L.parseIpAddr(sec.IPADDR ? sec.IPADDR.lines : []);
         S.tools = {};
         (sec.TOOLS ? sec.TOOLS.lines : []).forEach(function (l) { var m = /^(\S+) (yes|no)$/.exec(l); if (m) { S.tools[m[1]] = m[2] === "yes"; } });
-        if (r[10] && !r[10].__err) { $("infoVer").textContent = "v" + r[10].version; S.worker = r[10]; }
+        if (r[10] && !r[10].__err) { $("verInfo").textContent = "v" + r[10].version; $("infoVer").textContent = "v" + r[10].version; S.worker = r[10]; }
+        else { $("verInfo").textContent = "v" + L.VERSION + " (worker not reachable)"; }
         if (!ovTxt) {
             var e = r[0] && r[0].__err;
             $("ntpBody").innerHTML = "<div class=\"err\">Could not run commands: " + esc(e ? e.message : "no output") + "</div>";
@@ -218,6 +219,7 @@ function refreshDevice() {
         renderTools(sec);
         buildSources();
         renderIfaces();
+        $("hostInfo").textContent = (S.dev.hostname || "") + (S.dev.version ? "  \u00b7  " + S.dev.version : "");
         log("device data loaded" + (ovTxt ? "" : " (commands failed)"));
     });
 }
@@ -311,7 +313,7 @@ function renderTools(sec) {
 function buildSources() {
     var mg = S.mgmt.map(function (m) { return m.name; });
     S.sources = L.buildSources(S.selfs, mg, S.links);
-    var sel = $("srcSel"), cur = sel.value || ls("get", "lxtools-network-diagnostics.src") || "auto";
+    var sel = $("srcSel"), cur = sel.value || ls("get", "netdiag.src") || "auto";
     sel.innerHTML = "";
     S.sources.forEach(function (s) {
         var o = document.createElement("option");
@@ -332,7 +334,7 @@ function srcHint() {
     else if (s.kind === "mgmt") { t = "Tests leave via the management interface (" + (s.iface || "mgmt") + "), source " + s.addr + "."; }
     else { t = "Source self IP " + s.addr + " on VLAN " + s.vlan + (s.rd ? ", route domain " + s.rd + " (commands run with rdexec " + s.rd + ")" : "") + ". The egress VLAN still follows the routing table."; }
     $("srcHint").textContent = t + " Targets accept host%RD.";
-    ls("set", "lxtools-network-diagnostics.src", s.id);
+    ls("set", "netdiag.src", s.id);
 }
 
 function renderIfaces() {
@@ -397,7 +399,7 @@ function startJob(tool, built, meta) {
     clearOutput(tool);
     bash(L.jobStartScript(id, built.script, meta, built.maxSeconds)).then(function (r) {
         if (r.indexOf("==STARTED " + id) < 0) { throw new Error("job start failed: " + r.slice(0, 400)); }
-        var act = ls("get", "lxtools-network-diagnostics.active") || {}; act[tool] = { id: id, meta: meta }; ls("set", "lxtools-network-diagnostics.active", act);
+        var act = ls("get", "netdiag.active") || {}; act[tool] = { id: id, meta: meta }; ls("set", "netdiag.active", act);
         audit(tool, meta.target, meta.summary, id);
         log(tool + ": job " + id + " started \u2013 " + (meta.summary || ""));
         poll(tool);
@@ -436,7 +438,7 @@ function finish(tool, rc, err) {
     var j = S.jobs[tool]; if (!j) { return; }
     clearTimeout(j.timer);
     delete S.jobs[tool];
-    var act = ls("get", "lxtools-network-diagnostics.active") || {}; delete act[tool]; ls("set", "lxtools-network-diagnostics.active", act);
+    var act = ls("get", "netdiag.active") || {}; delete act[tool]; ls("set", "netdiag.active", act);
     S.last[tool].done = true; S.last[tool].rc = rc;
     setRunning(tool, false);
     if (err) { setErr(tool, err); }
@@ -455,7 +457,7 @@ function stopJob(tool) {
 }
 
 function resumeJobs() {
-    var act = ls("get", "lxtools-network-diagnostics.active") || {};
+    var act = ls("get", "netdiag.active") || {};
     Object.keys(act).forEach(function (tool) {
         if (TOOLS.indexOf(tool) < 0 || S.jobs[tool]) { return; }
         var a = act[tool];
@@ -1026,8 +1028,8 @@ function init() {
     qa("[data-save]").forEach(function (b) {
         b.onclick = function () {
             var tool = b.getAttribute("data-save"), l = S.last[tool]; if (!l || !l.out) { return; }
-            var head = "# LXTools Network Diagnostics " + L.VERSION + " \u2013 " + tool + "\n# device: " + (S.dev.hostname || "") + "\n# date: " + new Date().toISOString() + "\n\n";
-            download("lxtools-network-diagnostics-" + tool + "-" + stamp() + ".txt", head + String(l.out).replace(/^==CMD /mg, "# ") + "\n");
+            var head = "# TMOS Network Diagnostics " + L.VERSION + " \u2013 " + tool + "\n# device: " + (S.dev.hostname || "") + "\n# date: " + new Date().toISOString() + "\n\n";
+            download("netdiag-" + tool + "-" + stamp() + ".txt", head + String(l.out).replace(/^==CMD /mg, "# ") + "\n");
         };
     });
     qa("pre.cmd").forEach(function (p) { p.style.cursor = "pointer"; });
