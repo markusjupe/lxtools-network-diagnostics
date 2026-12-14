@@ -205,8 +205,7 @@ function refreshDevice() {
         S.addrs = L.parseIpAddr(sec.IPADDR ? sec.IPADDR.lines : []);
         S.tools = {};
         (sec.TOOLS ? sec.TOOLS.lines : []).forEach(function (l) { var m = /^(\S+) (yes|no)$/.exec(l); if (m) { S.tools[m[1]] = m[2] === "yes"; } });
-        if (r[10] && !r[10].__err) { $("verInfo").textContent = "v" + r[10].version; $("infoVer").textContent = "v" + r[10].version; S.worker = r[10]; }
-        else { $("verInfo").textContent = "v" + L.VERSION + " (worker not reachable)"; }
+        if (r[10] && !r[10].__err) { $("infoVer").textContent = "v" + r[10].version; S.worker = r[10]; }
         if (!ovTxt) {
             var e = r[0] && r[0].__err;
             $("ntpBody").innerHTML = "<div class=\"err\">Could not run commands: " + esc(e ? e.message : "no output") + "</div>";
@@ -219,7 +218,6 @@ function refreshDevice() {
         renderTools(sec);
         buildSources();
         renderIfaces();
-        $("hostInfo").textContent = (S.dev.hostname || "") + (S.dev.version ? "  \u00b7  " + S.dev.version : "");
         log("device data loaded" + (ovTxt ? "" : " (commands failed)"));
     });
 }
