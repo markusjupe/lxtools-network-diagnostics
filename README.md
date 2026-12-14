@@ -122,10 +122,21 @@ On the BIG-IP, `rpmbuild` may find its database read-only. Use a separate home w
 
 ## Install
 
-GUI: **iApps › Package Management LX › Import**. Then open **iApps › Application Services › Applications LX › LXTools Network Diagnostics**, or go straight to `https://<bigip>/iapps/lxtools-network-diagnostics/index.html`.
-If the *Package Management LX* menu is missing: `touch /var/config/rest/iapps/enable` (bash).
+### Install via the GUI
 
-REST:
+1. Get the RPM (`dist/lxtools-network-diagnostics-1.0.0-11.noarch.rpm` in this repository) and check its SHA-256 against the value in the commit message of the release.
+2. Log in to the BIG-IP Configuration utility as an administrator.
+3. Go to **iApps › Package Management LX**.
+4. Click **Import**, choose the `.rpm` file and start the import.
+5. Wait until the package is listed with status **READY**. Installing can take a few seconds.
+6. Open **iApps › Application Services › Applications LX › LXTools Network Diagnostics**. Or go straight to `https://<bigip>/iapps/lxtools-network-diagnostics/index.html`.
+
+If the *Package Management LX* menu is missing, enable it once from bash: `touch /var/config/rest/iapps/enable`.
+
+To check the SHA-256 on Windows: `certutil -hashfile lxtools-network-diagnostics-1.0.0-11.noarch.rpm SHA256`.
+On Linux or macOS: `sha256sum lxtools-network-diagnostics-1.0.0-11.noarch.rpm`.
+
+### Install via REST
 
 ```bash
 F=lxtools-network-diagnostics-1.0.0-11.noarch.rpm; S=$(stat -c %s $F)
@@ -135,7 +146,7 @@ curl -sku admin -H "Content-Type: application/json" https://<bigip>/mgmt/shared/
      -d "{\"operation\":\"INSTALL\",\"packageFilePath\":\"/var/config/rest/downloads/$F\"}"
 ```
 
-Check the SHA-256 against the `.sha256` file on the release page before installing.
+Check the SHA-256 of the RPM before installing (see above).
 
 ## Uninstall
 
