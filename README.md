@@ -157,16 +157,6 @@ curl -sku admin -H "Content-Type: application/json" https://<bigip>/mgmt/shared/
 rm -rf /shared/tmp/lxtools-network-diagnostics                                            # job files (bash)
 ```
 
-## Tests (off-box)
-
-```bash
-node test/unit.js          # validation, parsers, statistics, NTP verdicts
-node test/worker-test.js   # worker with a restnoded mock
-node test/local-run.js     # runs the generated scripts with real ping/dig/curl/openssl (root)
-node test/mock-bigip.js    # REST emulation; util/bash executes for real
-python3 test/ui-e2e.py     # Playwright click-through of all tabs
-```
-
 ## Limits
 
 - Appliance mode (no bash) is not supported.
