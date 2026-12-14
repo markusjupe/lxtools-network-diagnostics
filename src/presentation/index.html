@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TMOS Network Diagnostics</title>
+<title>LXTools Network Diagnostics</title>
 <style>
   /* Palette aligned with the BIG-IP Configuration utility (same as TMOS sys db Explorer) */
   :root{
@@ -146,14 +146,13 @@
 <body>
 
 <div class="topbar">
-  <h1>TMOS Network Diagnostics <small id="verInfo"></small></h1>
+  <h1>LXTools Network Diagnostics</h1>
   <div class="row" style="margin:0">
     <button id="btnRefresh" title="Reload interfaces, self IPs, NTP and system data">Refresh device data</button>
     <button id="btnPopout" class="hidden" title="Open outside the BIG-IP GUI frame">Open in new tab &#x2197;</button>
   </div>
 </div>
 <div class="crumb">iApps &#x203A;&#x203A; <span class="t">Network Diagnostics : <span id="crumbView">Overview</span></span>
-  <span id="hostInfo" style="font-weight:normal;font-size:12px;margin-left:10px"></span>
   <span id="connBadge" class="mode">&#x2026;</span></div>
 <div class="subbar" id="tabs">
   <button data-view="overview" class="active">Overview</button>
@@ -408,24 +407,24 @@
 <div class="view hidden" id="v-jobs">
   <div class="panel"><h2>Jobs on the device <span class="r"><button class="small" id="j_reload">Reload</button> <button class="small danger" id="j_clean">Delete all finished</button></span></h2>
     <div class="body"><div id="jobsBody"><span class="muted">Loading&#x2026;</span></div>
-    <div class="note">Location: <span class="mono">/shared/tmp/netdiag</span> &#xB7; jobs older than 24 h are removed automatically when a new job starts.</div></div></div>
+    <div class="note">Location: <span class="mono">/shared/tmp/lxtools-network-diagnostics</span> &#xB7; jobs older than 24 h are removed automatically when a new job starts.</div></div></div>
 </div>
 
 <!-- ============================ INFO ============================ -->
 <div class="view hidden" id="v-info">
   <div class="panel"><h2>About</h2><div class="body infopanel">
-    <p><b>TMOS Network Diagnostics</b> <span id="infoVer"></span> &#x2013; ping, latency &amp; jitter, path MTU, traceroute, DNS, TCP port test, HTTP(S) timing, TLS / certificates and NTP status directly on the BIG-IP, with selectable source interface / self IP and route domain.</p>
+    <p><b>LXTools Network Diagnostics</b> <span id="infoVer"></span> &#x2013; ping, latency &amp; jitter, path MTU, traceroute, DNS, TCP port test, HTTP(S) timing, TLS / certificates and NTP status directly on the BIG-IP, with selectable source interface / self IP and route domain.</p>
     <p><b>For lab / debug use only.</b> Community tool &#x2013; not an F5 product and not supported by F5. Authored by <b>Markus Jupe</b>.</p>
     <p><b>How it works:</b> the page runs the diagnostic commands through iControl REST <span class="mono">/mgmt/tm/util/bash</span> with your existing GUI session. All commands therefore run with the rights of your BIG-IP role (Administrator required). The extension itself has no extra privileges; the worker only registers the Applications LX entry and writes audit entries to <span class="mono">/var/log/restnoded/restnoded.log</span>.</p>
     <p><b>Input validation:</b> every field is checked against a strict whitelist before a command is built; values are single-quoted, and the script is transferred base64-encoded. Click on the dark command box in each result to see exactly what was executed.</p>
-    <p><b>Jobs:</b> longer tests run as background jobs in <span class="mono">/shared/tmp/netdiag</span> with a watchdog and size limits; they survive a page reload and can be stopped (SIGINT) at any time.</p>
+    <p><b>Jobs:</b> longer tests run as background jobs in <span class="mono">/shared/tmp/lxtools-network-diagnostics</span> with a watchdog and size limits; they survive a page reload and can be stopped (SIGINT) at any time.</p>
     <p><b>Not available:</b> appliance mode (no bash), BIG-IP Next. Traffic sent from the host uses the host / TMM routing; it does not pass through virtual servers.</p>
   </div></div>
 </div>
 
 <dialog id="dlg"><h2><span id="dlgTitle">Output</span><button class="small" id="dlgClose">Close</button></h2><div class="body"><pre id="dlgBody" style="max-height:70vh"></pre></div></dialog>
 
-<script src="netdiag-lib.js"></script>
+<script src="lxtools-network-diagnostics-lib.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
