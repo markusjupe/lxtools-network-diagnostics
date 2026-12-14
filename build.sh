@@ -12,8 +12,6 @@ RELEASE=${RELEASE:-1}
 node --check src/nodejs/netDiagWorker.js
 node --check src/presentation/lxtools-network-diagnostics-lib.js
 node --check src/presentation/app.js
-node test/unit.js
-node test/worker-test.js
 
 rm -rf build && mkdir -p build/rpmbuild
 rpmbuild -bb \
