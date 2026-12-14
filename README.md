@@ -112,7 +112,7 @@ About the tool, how commands run on the device, and the input validation rules.
 ## Build
 
 ```bash
-./build.sh            # runs syntax + unit + worker tests, builds build/lxtools-network-diagnostics-<ver>-<release>.noarch.rpm
+./build.sh            # syntax-checks the sources, builds build/lxtools-network-diagnostics-<ver>-<release>.noarch.rpm
 RELEASE=10 ./build.sh # different release number
 ```
 
